@@ -468,6 +468,7 @@ spec:
             # runs. (#71: AIFactory→TFactory handoff lands but TFactory no-ops.)
             - { name: PYTHONPATH, value: "/home/projects/MagesticAI/apps/backend" }
             - { name: TFACTORY_COMPLETION_WEBHOOK, value: "http://cfactory.factory.svc.cluster.local:3111/api/events" }
+            - { name: APP_COMPLETION_RELAY_ENABLED, value: "true" }
             # Auto-run the verify pipeline on spec ingest (planner → gen-functional
             # → evaluate → triage) so an AIFactory→TFactory handoff actually
             # generates + runs tests and emits a verdict. Without these the spec
