@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 448
 spec: spec/2026-11-30-448-notes-only-github-credential.md
 amends: plan/2026-11-30-448-private-standup-publication.md
