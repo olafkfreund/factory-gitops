@@ -51,4 +51,4 @@ If preflight fails, keep RFactory off. After activation, switch to `RFACTORY_NOT
 
 ## Deviations
 
-None yet.
+- Step 3 uses the existing agenix `factory-secrets` GitHub token as a temporary exception approved by the owner. The token has broader GitHub permissions. The dedicated backend-only mount, pinned tenant, single private repository allowlist, empty public allowlist and refusal without fallback still apply. Replace the temporary token with a fine-grained token for the private repository when available. Coordinate rotation with the other consumers of the shared token.
