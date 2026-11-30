@@ -318,6 +318,11 @@ spec:
             # CFACTORY_API_KEY); editors connect via the cfactory-mcp host (which
             # bypasses oauth2-proxy) with the key shown on /settings/token.
             - { name: CFACTORY_API_KEYS, valueFrom: { secretKeyRef: { name: cfactory-api-keys, key: api-keys } } }
+            # Standup notes publication (#448): restrict to tenant default and one private repo via mounted GitHub token.
+            - { name: CFACTORY_NOTES_PUBLICATION_TENANT, value: "default" }
+            - { name: CFACTORY_NOTES_PUBLICATION_PUBLIC_ALLOWLIST, value: "{}" }
+            - { name: CFACTORY_NOTES_PUBLICATION_PRIVATE_ALLOWLIST, value: '{"5d78d4b9-35f9-4445-92c1-78f3ff60a494":[1477760711]}' }
+            - { name: CFACTORY_NOTES_PUBLICATION_GITHUB_TOKEN_FILE, value: "/run/cfactory/notes-github/github-token" }
             # OpenObserve backend (apps/observe) for the cockpit Services view.
             # CFactory's Services probe hits <url>/healthz (200, no auth) to mark
             # `observe` reachable. Base URL only — additive, best-effort.
@@ -360,6 +365,7 @@ spec:
             - { name: data, mountPath: /home/nonroot/.cfactory }
             - { name: tmp,  mountPath: /tmp }
             - { name: cc-claude, mountPath: /home/nonroot/.claude }
+            - { name: notes-github, mountPath: /run/cfactory/notes-github, readOnly: true }
           readinessProbe: { httpGet: { path: /health, port: 3111 }, initialDelaySeconds: 5, periodSeconds: 10, failureThreshold: 6 }
           livenessProbe:  { httpGet: { path: /health, port: 3111 }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources: { requests: { cpu: 50m, memory: 256Mi }, limits: { memory: 1Gi } }
@@ -368,6 +374,13 @@ spec:
         - { name: tmp,  emptyDir: {} }
         - { name: cc-claude, emptyDir: {} }
         - { name: cli-creds, secret: { secretName: factory-cli-creds } }
+        - name: notes-github
+          secret:
+            secretName: cfactory-notes-github
+            defaultMode: 0440
+            optional: true
+            items:
+              - { key: github-token, path: github-token }
 ################################################################################
 # CFactory cockpit (frontend, service: cfactory-frontend, :80 -> 8080)
 # Public ingress via Cloudflare (cfactory.freundcloud.org.uk). No sidecar.

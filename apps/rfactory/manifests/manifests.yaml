@@ -138,6 +138,10 @@ spec:
               set -e
               for f in cfactory-read-key cfactory-write-key; do cp /keys-src/$f /run/rfactory/keys/$f; chmod 600 /run/rfactory/keys/$f; done
               for f in /keys-src/agent-*; do [ -e "$f" ] || continue; cp "$f" /run/rfactory/keys/; chmod 600 "/run/rfactory/keys/${f##*/}"; done
+              if [ -f /notes-pub-src/cfactory-notes-publication-key ]; then
+                cp /notes-pub-src/cfactory-notes-publication-key /run/rfactory/keys/cfactory-notes-publication-key
+                chmod 600 /run/rfactory/keys/cfactory-notes-publication-key
+              fi
           securityContext:
             runAsUser: 1000
             runAsNonRoot: true
@@ -146,6 +150,7 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: rfactory-keys, mountPath: /keys-src, readOnly: true }
+            - { name: rfactory-notes-publication, mountPath: /notes-pub-src, readOnly: true }
             - { name: keys, mountPath: /run/rfactory/keys }
       containers:
         - name: oauth2-proxy
@@ -204,6 +209,7 @@ spec:
             - { name: RFACTORY_SHARES, value: "on" }
             - { name: RFACTORY_INVESTIGATIONS, value: "on" }   # #18; the scope Secret must agree (bootstrap-secrets.sh)
             - { name: RFACTORY_NOTES, value: "on" }   # RFactory #58; the scope Secret must agree (bootstrap-secrets.sh)
+            - { name: RFACTORY_NOTES_PUBLICATION, value: "off" } # Activate after the private destination preflight (#448).
             - { name: RFACTORY_DESKTOP, value: "1" }
             - { name: RFACTORY_CALLS, value: "1" }
             - { name: RFACTORY_RUNNER_URL, value: "https://rfactory-runner-api.rfactory-desktops.svc:8443" }
@@ -416,6 +422,13 @@ spec:
             items:
               - { key: cfactory-read-key, path: cfactory-read-key }
               - { key: cfactory-write-key, path: cfactory-write-key }
+        - name: rfactory-notes-publication
+          secret:
+            secretName: rfactory-notes-publication
+            defaultMode: 0440
+            optional: true
+            items:
+              - { key: cfactory-notes-publication-key, path: cfactory-notes-publication-key }
         - name: rfactory-stt-path
           secret:
             secretName: rfactory-stt-path

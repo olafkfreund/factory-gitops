@@ -55,6 +55,7 @@ All are namespace `factory` and seeded via agenix on p510 unless noted.
 | `factory-db-tfactory` | DATABASE_URL | tfactory | Manual (agenix). As above. |
 | `factory-db-aifactory` | DATABASE_URL | aifactory | Manual (agenix). As above. |
 | `cfactory-api-keys` | api-key, api-keys | cfactory, audit-anchor-alert | Manual (agenix). |
+| `cfactory-notes-github` | github-token | cfactory backend | Operator-managed fine-grained GitHub token, limited to the private standup repository. Recovery copy in the operator's encrypted credential store. |
 | `oauth2-proxy-cfactory` | cookie-secret, client-secret | cfactory-auth | Manual (agenix). |
 | `oauth2-proxy-observe` | client-id, client-secret, cookie-secret | observe-auth | Manual (agenix). |
 | `oauth2-proxy-odin` | client-id, client-secret, cookie-secret | odin-auth | Manual (agenix). |
@@ -63,6 +64,7 @@ All are namespace `factory` and seeded via agenix on p510 unless noted.
 | `otel-otlp-auth` | headers | aifactory (OTLP export) | Manual (agenix). |
 | `rfactory-config` | scope.json, allowed-emails, approvers, admins | rfactory | RFactory `deploy/k8s/bootstrap-secrets.sh`; source `~/.config/rfactory` on p620. |
 | `rfactory-keys` | cfactory-read-key, cfactory-write-key | rfactory | RFactory `deploy/k8s/bootstrap-secrets.sh`; source `~/.config/rfactory` on p620. |
+| `rfactory-notes-publication` | cfactory-notes-publication-key | rfactory | Operator-managed copy of the dedicated MCP key from the agenix `cfactory-api-keys` inventory. |
 | `rfactory-stt-path` | path | rfactory | RFactory `deploy/k8s/bootstrap-secrets.sh`; source `~/.config/rfactory` on p620. |
 | `oauth2-proxy-rfactory` | client-secret, cookie-secret | rfactory | RFactory `deploy/k8s/bootstrap-secrets.sh`; source `~/.config/rfactory` on p620. |
 | `rfactory-runner-client` | client.crt, client.key, ca.crt | rfactory | RFactory `deploy/k8s/bootstrap-secrets.sh`; source `~/.config/rfactory` on p620. |
@@ -297,6 +299,7 @@ weekly by `.github/workflows/secret-rotation-due.yml` via
 | `APP_API_TOKEN` | 365 | unknown | - |
 | `CFACTORY_READ_KEY` | 365 | unknown | - |
 | `cfactory-api-keys` | 365 | 2026-11-25 | - |
+| `cfactory-notes-github` | 365 | unknown | - |
 | `PFACTORY_OIDC_CLIENT_SECRET` | 365 | unknown | - |
 | `TFACTORY_OIDC_CLIENT_SECRET` | 365 | unknown | - |
 | `AIFACTORY_OIDC_CLIENT_SECRET` | 365 | unknown | - |
@@ -315,10 +318,18 @@ weekly by `.github/workflows/secret-rotation-due.yml` via
 | `CFACTORY_AUDIT_HMAC_SECRET` | none | unknown | - |
 | `minio-kms` | none | unknown | - |
 | `rfactory-keys` | 365 | unknown | - |
+| `rfactory-notes-publication` | 365 | unknown | - |
 | `rfactory-stt-path` | 365 | unknown | - |
 | `oauth2-proxy-rfactory` | 365 | unknown | - |
 | `rfactory-runner-client` | 365 | unknown | - |
 <!-- rotation-ledger:end -->
+
+## Standup publication credentials
+
+- Use a fine-grained GitHub token restricted to `olafkfreund/rfactory-standup-notes` with Metadata read, Contents read/write and Pull requests read/write. Restore `cfactory-notes-github` from the encrypted recovery copy. Pass the value from a protected file or standard input and avoid client-side `kubectl apply` so the Secret does not gain a second copy in an annotation.
+- The CFactory backend reads `github-token` through its read-only Secret directory. On rotation, update the encrypted recovery copy and the Secret, then confirm the projected file refreshed and read-only destination discovery succeeds before revoking the old token. Rotate before the provider's expiry or the ledger deadline, whichever comes first. The shared GitHub connection retains its existing credential.
+- Keep the dedicated MCP key in the encrypted `cfactory-api-keys` inventory with `notes_read` and `notes_write` only. Preserve other entries and the legacy `api-key` field. Restore `rfactory-notes-publication` from that same entry. For rotation add the replacement entry, sync CFactory, update the RFactory Secret, and roll the workloads so they reload the server inventory and staged client file. Verify destination discovery before removing the old entry.
+- Stage and verify both credentials with RFactory publication off. During a drain preserve `notes_read`, the GitHub read path and the operation ledgers so an approver can reconcile a prior confirmation. Revoke `notes_write` when central publication must stop. Record rotation dates only after verifying the corresponding credential.
 
 ## Decryption-key custody
 
