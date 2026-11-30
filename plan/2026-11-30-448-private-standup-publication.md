@@ -1,0 +1,53 @@
+---
+status: draft
+issue: 448
+spec: spec/2026-11-30-448-private-standup-publication.md
+coders:
+  1: codex # Keep the destination check shared across preview, dispatch and status.
+  4: agy # Wire the existing Kubernetes settings, key staging and rotation documentation.
+  5: manager # Enable publication only after verifying the running policy and mount.
+reviewers:
+  - agy # Review the draft against the existing service contracts and deployment order.
+  - claude # Review the implementation diffs independently of both code workers.
+files:
+  - plan/2026-11-30-448-private-standup-publication.md
+  - apps/cfactory/manifests/manifests.yaml
+  - apps/rfactory/manifests/manifests.yaml
+  - docs/secrets-management.md
+  - CFactory:apps/backend/cfactory/config.py
+  - CFactory:apps/backend/cfactory/mcp.py
+  - CFactory:apps/backend/cfactory/notes_publication.py
+  - CFactory:tests/test_notes_publication.py
+  - CFactory:tests/test_notes_publication_mcp.py
+  - nixos_config:secrets/factory-secret-cfactory-api-keys.age
+dependencies: []
+---
+
+# Plan: Restrict production standup publication to one private repository
+
+Use the existing RFactory and CFactory `tfactory-testing` project, canonical ID `5d78d4b9-35f9-4445-92c1-78f3ff60a494`, in CFactory tenant `default`. Initialize `olafkfreund/rfactory-standup-notes` as private and register it as an additional repository. Preserve the default project repository, current RFactory project access and signed-in approver confirmation. The shared service must allow the selected project and immutable GitHub repository ID only, with no allowed public destinations. One preview and confirmation must produce one PR containing the exact dated Markdown, with read-only status by operation ID.
+
+The GitOps branch is `feat/448-private-standup-publication`. Use a CFactory feature branch from `origin/dev`, promote through its normal `dev` to `main` PR, and include the artifact links on both repositories' PRs. The preparation PR references #448 without closing it. Use a follow-up GitOps activation PR after running the preflight. The manager controls Git, credential provisioning and deployment. Announce each shared rollout on the agent bus and verify the live context before disruption. Any required p510 build or deploy needs the owner's specific approval.
+
+## Steps
+
+1. **Implement and test the CFactory destination policy.** In `apps/backend/cfactory/config.py` (publication settings around line 226), add `CFACTORY_NOTES_PUBLICATION_PRIVATE_ALLOWLIST` with the existing project-to-GitHub-ID-list value format. An omitted setting preserves the existing private behavior, an explicit `{}` denies every private destination, and a supplied malformed value, including a blank string, is rejected. Preserve public allowlist behavior. In `mcp.py` (service construction around line 1632), pass the private map to `NotesPublicationService`. In `notes_publication.py` (destination check around line 111), enforce the map for private results from the existing GitHub identity and visibility verifier. Keep the same checks on project membership, connection source, immutable ID, URL and visibility through preview, publish, each dispatch recheck, replay and status. Exercise the real MCP wiring and the provider fake in `tests/test_notes_publication_mcp.py` and `tests/test_notes_publication.py`. Prove omitted and empty behavior, selected pair, another eligible private repository, a mismatched project, a replacement ID and public or unknown visibility. For refusals verify no GitHub write calls, including when identity or visibility changes after initial preview. Keep normal round-trip status working for the authorized pair. Run the targeted and full CFactory backend tests and pass the repo's PR CI and changed-file ratchet.
+2. **Promote the CFactory build with publication disabled.** Merge the tested CFactory feature PR into `dev`, then use the normal `dev` to `main` promotion PR. Verify the deployed backend's revision or digest, ready replicas and health on `k3d-factory` in namespace `factory`. Confirm the notes publication tenant remains unset and the tools are absent on the live MCP. Hold production activation if the running build lacks the new authorization check.
+3. **Bind the private repository and provision keys.** Check repository name availability, create and initialize the dedicated private GitHub repository, and verify its authoritative immutable ID, visibility and default branch. Register that repository as an additional CFactory row for the existing canonical project. Use a tenant-managed GitHub credential or installation authorized for only the dedicated repository, with repository metadata read, contents read/write and pull-request read/write access. Use the existing CFactory connection and credential registration paths to create a dedicated connection, preserving other connections and credentials. Register the new row with its `aifactory_project_id` set to the selected canonical ID and `make_default=false`. Verify project membership and default repository through the existing read path. Issue a distinct CFactory API key with only `notes_read` and `notes_write`. Append it to the existing `secrets/factory-secret-cfactory-api-keys.age` inventory through the authorized agenix recipient and synchronize `Secret/cfactory-api-keys`, preserving the prior key entries and the separate `api-key` field. Use the existing slot declaration and seed loop in `nixos_config/modules/containers/k3d.nix`, with no declaration changes. Provision the same key via file or standard input in `Secret/rfactory-notes-publication`, field `cfactory-notes-publication-key`. Update the operator-managed `scope.cluster.json` with only `scope.source.notes_publication_key_file` pointing to `/run/rfactory/keys/cfactory-notes-publication-key`, and use the existing RFactory bootstrap to update the scope Secret while preserving its other values. Verify field presence, scope names, repository identity and cluster context without printing keys or notes. Keep the encrypted CFactory inventory as the recovery source for the RFactory Secret and document that restoration.
+4. **Deploy the restricted policy and stage RFactory with publication off.** In `apps/cfactory/manifests/manifests.yaml` (backend environment around line 320), set tenant `default`, the explicit empty public map and the one-entry private map with the verified GitHub ID. Load all three in the same backend rollout. In `apps/rfactory/manifests/manifests.yaml` (`stage-keys` around line 130 and volumes around line 406), mount the dedicated Secret in the key init container, copy the distinct key under the app UID at mode `0600` into the existing memory volume, and stage with publication off. In `docs/secrets-management.md` update the Secret inventory and rotation ledger and describe matching rotation and restore on both sides without exposing values or clobbering existing keys. Render both apps and pass the GitOps manifest validation workflow and rotation-ledger check. Verify the actual running image and readiness on both services, staged file owner and mode, live RFactory publication unavailable while downloads work, and the configured CFactory policy through MCP. With the dedicated key, resolve the selected repository and check refusal for another registered repository using read-only destination discovery. Use the test fixtures to prove the allowlist independently of credential or membership failures. Check that the normal keys still serve their existing functions and lack publication write access through their scoped tool catalog. Use read-only live probes.
+5. **Activate RFactory after preflight.** In a separate GitOps PR change `RFACTORY_NOTES_PUBLICATION` to `on` in `apps/rfactory/manifests/manifests.yaml`. Before enabling publication, confirm the smoke-test operator has access to a signed-in approver session for the selected project. Require passing GitOps CI and confirm the deployed RFactory is ready and the approver sees the publication option. Keep the existing role and exact-preview confirmation gates.
+6. **Run shared acceptance and close the issues.** Use a signed-in RFactory approver session and a synthetic standup note. Choose the private repository explicitly, verify the preview names that destination and reports private visibility, save the Markdown download and confirm once. Verify the destination ID and private visibility on GitHub, a single PR with a single dated Markdown file, and equal SHA-256 for the PR file, preview and download. Recheck the known operation ID and verify that it returns the same PR without a second branch, file or PR write. Verify drain with the existing RFactory tests. Post non-secret verification on GitOps #448 and RFactory #58 and close both once acceptance passes. Keep note content and private PR details out of the public issues. Leave a failed smoke open for diagnosis and reconcile any ambiguous confirmation before retrying.
+
+## Tests
+
+- CFactory from the intended worktree and established dev environment: `just bootstrap` if the backend virtual environment is absent, `just test tests/test_notes_publication.py tests/test_notes_publication_mcp.py tests/test_notes_publication_store.py`, then `just test` and the CFactory PR gates. The focused tests exercise the authorization matrix and the database and scope contracts.
+- GitOps: `kustomize build apps/cfactory/manifests` and `kustomize build apps/rfactory/manifests`, the blocking `manifest-validate.yml` workflow and `python3 scripts/rotation-ledger-check.py --validate-only docs/secrets-management.md`. Confirm exact rendered policy, staged mode and off/on progression. Check deployed revisions and readiness through GitOps and `kubectl rollout status`.
+- RFactory: run `node --test web/test/notes.test.js web/test/server.test.js` from the pinned RFactory checkout with its workspace dependencies. Confirm publication rollback blocks preview and confirmation while downloads and status for an existing operation remain available. Follow the live acceptance in step 6.
+
+## Rollback
+
+With activation still off, keep it off if a preflight fails. After activation, set `RFACTORY_NOTES_PUBLICATION=drain` by GitOps. Revoke `notes_write` centrally when write access needs to be cut, keeping `notes_read`. Retain the approved private map, GitHub read access, project binding, RFactory action volume and CFactory operation ledger. Check already dispatched operations by ID. If CFactory itself must revert to a build without the private map, drain and revoke write access before the reversion. Keep the guarded build while reconciling whenever available.
+
+## Deviations
+
+None yet.
