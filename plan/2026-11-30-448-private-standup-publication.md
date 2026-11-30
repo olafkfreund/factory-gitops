@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 448
 spec: spec/2026-11-30-448-private-standup-publication.md
 coders:
