@@ -1,0 +1,234 @@
+---
+# Source: gha-runner-scale-set/templates/no_permission_serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: factory-arc-pilot-gha-rs-no-permission
+  namespace: factory-ci-runners
+  labels:
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: factory-arc-pilot
+    app.kubernetes.io/instance: factory-arc-pilot
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: factory-arc-pilot
+    actions.github.com/scale-set-namespace: factory-ci-runners
+  annotations:
+  finalizers:
+    - actions.github.com/cleanup-protection
+---
+# Source: gha-runner-scale-set/templates/manager_role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: factory-arc-pilot-gha-rs-manager
+  namespace: factory-ci-runners
+  labels:
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: factory-arc-pilot
+    app.kubernetes.io/instance: factory-arc-pilot
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: factory-arc-pilot
+    actions.github.com/scale-set-namespace: factory-ci-runners
+    app.kubernetes.io/component: manager-role
+  annotations:
+  finalizers:
+    - actions.github.com/cleanup-protection
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - create
+      - delete
+      - get
+  - apiGroups:
+      - ""
+    resources:
+      - pods/status
+    verbs:
+      - get
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - patch
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - serviceaccounts
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - patch
+      - update
+  - apiGroups:
+      - rbac.authorization.k8s.io
+    resources:
+      - rolebindings
+    verbs:
+      - create
+      - delete
+      - get
+      - patch
+      - update
+  - apiGroups:
+      - rbac.authorization.k8s.io
+    resources:
+      - roles
+    verbs:
+      - create
+      - delete
+      - get
+      - patch
+      - update
+---
+# Source: gha-runner-scale-set/templates/manager_role_binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: factory-arc-pilot-gha-rs-manager
+  namespace: factory-ci-runners
+  labels:
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: factory-arc-pilot
+    app.kubernetes.io/instance: factory-arc-pilot
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: factory-arc-pilot
+    actions.github.com/scale-set-namespace: factory-ci-runners
+    app.kubernetes.io/component: manager-role-binding
+  annotations:
+  finalizers:
+    - actions.github.com/cleanup-protection
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: factory-arc-pilot-gha-rs-manager
+subjects:
+  - kind: ServiceAccount
+    name: factory-arc-controller-gha-rs-controller
+    namespace: factory-arc-system
+---
+# Source: gha-runner-scale-set/templates/autoscalingrunnerset.yaml
+apiVersion: actions.github.com/v1alpha1
+kind: AutoscalingRunnerSet
+metadata:
+  name: factory-arc-pilot
+  namespace: factory-ci-runners
+  labels:
+    app.kubernetes.io/component: "autoscaling-runner-set"
+    helm.sh/chart: gha-rs-0.15.1
+    app.kubernetes.io/name: factory-arc-pilot
+    app.kubernetes.io/instance: factory-arc-pilot
+    app.kubernetes.io/version: "0.15.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: gha-rs
+    actions.github.com/scale-set-name: factory-arc-pilot
+    actions.github.com/scale-set-namespace: factory-ci-runners
+  annotations:
+    actions.github.com/values-hash: 69cf6af6eb73d0bc506434bd36ac6851690410af58ac1bdc190422049e306af
+    actions.github.com/cleanup-manager-role-binding: factory-arc-pilot-gha-rs-manager
+    actions.github.com/cleanup-manager-role-name: factory-arc-pilot-gha-rs-manager
+    actions.github.com/cleanup-no-permission-service-account-name: factory-arc-pilot-gha-rs-no-permission
+spec:
+  githubConfigUrl: https://github.com/olafkfreund/factory-runners
+  githubConfigSecret: factory-arc-pilot-app
+  runnerScaleSetName: factory-arc-pilot
+  maxRunners: 1
+  minRunners: 0
+  listenerConfig:
+    scaler:
+      burst: 100
+      qps: 50
+  template:
+    metadata:
+      labels:
+        factory.io/ci-runner: github-arc-pilot
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1001
+        runAsGroup: 1001
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      restartPolicy: Never
+      serviceAccountName: factory-arc-pilot-gha-rs-no-permission
+      initContainers:
+        - command:
+            - sh
+            - -ec
+            - |
+              : "${NODE_IP:?}" "${KUBERNETES_SERVICE_HOST:?}" "${KUBERNETES_SERVICE_PORT_HTTPS:?}"
+              allowed() {
+                timeout 5 nslookup github.com >/dev/null 2>&1 &&
+                  timeout 5 nc -z -w2 github.com 443 >/dev/null 2>&1
+              }
+              denied() {
+                ! nc -z -w1 "$NODE_IP" 10250 >/dev/null 2>&1 &&
+                  ! nc -z -w1 "$KUBERNETES_SERVICE_HOST" "$KUBERNETES_SERVICE_PORT_HTTPS" >/dev/null 2>&1
+              }
+              for i in $(seq 1 60); do
+                if allowed && denied && allowed && denied; then exit 0; fi
+                sleep 1
+              done
+              echo "NetworkPolicy gate failed; refusing to start runner" >&2
+              exit 1
+          env:
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          image: busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+          name: netpol-gate
+          resources:
+            limits:
+              cpu: 100m
+              memory: 32Mi
+            requests:
+              cpu: 10m
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+      containers:
+        - name: runner
+          command:
+            - /home/runner/run.sh
+          image: ghcr.io/actions/actions-runner:2.338.1@sha256:e275409999c37162649aa050ca573f03eab2eabcb3a1e7fcc47548de6b4f9690
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - mountPath: /home/runner/_work
+              name: work
+      volumes:
+        - emptyDir: {}
+          name: work

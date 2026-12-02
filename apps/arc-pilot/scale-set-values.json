@@ -1,0 +1,109 @@
+{
+  "githubConfigUrl": "https://github.com/olafkfreund/factory-runners",
+  "githubConfigSecret": "factory-arc-pilot-app",
+  "minRunners": 0,
+  "maxRunners": 1,
+  "runnerScaleSetName": "factory-arc-pilot",
+  "controllerServiceAccount": {
+    "namespace": "factory-arc-system",
+    "name": "factory-arc-controller-gha-rs-controller"
+  },
+  "template": {
+    "metadata": {
+      "labels": {
+        "factory.io/ci-runner": "github-arc-pilot"
+      }
+    },
+    "spec": {
+      "automountServiceAccountToken": false,
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 1001,
+        "runAsGroup": 1001,
+        "fsGroup": 1001,
+        "seccompProfile": {
+          "type": "RuntimeDefault"
+        }
+      },
+      "initContainers": [
+        {
+          "name": "netpol-gate",
+          "image": "busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+          "env": [
+            {
+              "name": "NODE_IP",
+              "valueFrom": {
+                "fieldRef": {
+                  "fieldPath": "status.hostIP"
+                }
+              }
+            }
+          ],
+          "command": [
+            "sh",
+            "-ec",
+            ": \"${NODE_IP:?}\" \"${KUBERNETES_SERVICE_HOST:?}\" \"${KUBERNETES_SERVICE_PORT_HTTPS:?}\"\nallowed() {\n  timeout 5 nslookup github.com >/dev/null 2>&1 &&\n    timeout 5 nc -z -w2 github.com 443 >/dev/null 2>&1\n}\ndenied() {\n  ! nc -z -w1 \"$NODE_IP\" 10250 >/dev/null 2>&1 &&\n    ! nc -z -w1 \"$KUBERNETES_SERVICE_HOST\" \"$KUBERNETES_SERVICE_PORT_HTTPS\" >/dev/null 2>&1\n}\nfor i in $(seq 1 60); do\n  if allowed && denied && allowed && denied; then exit 0; fi\n  sleep 1\ndone\necho \"NetworkPolicy gate failed; refusing to start runner\" >&2\nexit 1\n"
+          ],
+          "securityContext": {
+            "readOnlyRootFilesystem": true,
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            }
+          },
+          "resources": {
+            "requests": {
+              "cpu": "10m",
+              "memory": "16Mi"
+            },
+            "limits": {
+              "cpu": "100m",
+              "memory": "32Mi"
+            }
+          }
+        }
+      ],
+      "containers": [
+        {
+          "name": "runner",
+          "image": "ghcr.io/actions/actions-runner:2.338.1@sha256:e275409999c37162649aa050ca573f03eab2eabcb3a1e7fcc47548de6b4f9690",
+          "command": [
+            "/home/runner/run.sh"
+          ],
+          "securityContext": {
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            }
+          },
+          "resources": {
+            "requests": {
+              "cpu": "100m",
+              "memory": "128Mi"
+            },
+            "limits": {
+              "cpu": "500m",
+              "memory": "512Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "name": "work",
+              "mountPath": "/home/runner/_work"
+            }
+          ]
+        }
+      ],
+      "volumes": [
+        {
+          "name": "work",
+          "emptyDir": {}
+        }
+      ]
+    }
+  }
+}
