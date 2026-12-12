@@ -1,11 +1,11 @@
 # Image signature verification at admission (Enforce)
 
-Status: ENFORCING. `verify-factory-image-signatures` and
-`require-first-party-signature-coverage` both run `validationFailureAction:
-Enforce` and deny a Pod whose matched image is unsigned, wrongly signed, or
-first-party and covered by no verify rule. The sections below are the history of
-how the control got here; the phase-1 Audit text is kept as history.
-`./PANIC.sh 1` returns both policies to Audit.
+Status: ENFORCING. `verify-factory-image-signatures` denies Pods with a matched
+image that is unsigned or wrongly signed. `require-first-party-signature-coverage`
+denies first-party images that no verify rule covers in a covered namespace.
+`report-first-party-image-outside-coverage-groups` denies first-party images in
+other namespaces except the excluded system namespaces. The phase-1 Audit sections
+below describe the history. `./PANIC.sh 1` returns all three policies to Audit.
 
 Related: Factory#318, compliance program #310 (gap #8). CFactory#191 (CFactory
 image signing) was the prerequisite for Enforce; it is done.
@@ -589,7 +589,7 @@ is a separate ClusterPolicy that, since Factory#3664, **denies** (Enforce) any
 `fides-reporter` that no glob in `verify-factory-image-signatures`
 names **in that Pod's namespace** (Factory#3665, below). Digest references (`repo@sha256:…`,
 `repo:tag@sha256:…`) are normalised by Kyverno to `repo@sha256:…`, so every
-`<repo>:*` glob has a `<repo>@*` partner; `./PANIC.sh 1` returns both policies
+`<repo>:*` glob has a `<repo>@*` partner; `./PANIC.sh 1` returns all three policies
 to Audit.
 
 **One rule and one mirror per namespace group (Factory#3665).** A repo counts as
@@ -621,7 +621,7 @@ routing. Kyverno applies `Pod` rules to
 `pods/ephemeralcontainers` requests and the live webhooks register that
 subresource, but that routing has not been exercised against the live cluster:
 follow [Live check: kubectl debug](#live-check-kubectl-debug-factory3701).
-Namespaces with no group are reported by the Audit-only catch-all
+First-party images in non-excluded namespaces with no group are denied by the catch-all
 [below](#catch-all-for-namespaces-with-no-coverage-group-factory3701).
 
 Read its board as:
@@ -1595,9 +1595,10 @@ signature is up to interval + TTL, roughly two hours.
   (`kubectl get events -A --field-selector reason=FailedCreate`), and for a
   Deployment stuck `Progressing` past its deadline
   (`ProgressDeadlineExceeded`). The event message names the policy:
-  `verify-factory-image-signatures` for a signature, or
+  `verify-factory-image-signatures` for a signature,
   `require-first-party-signature-coverage` ("IMAGE COVERAGE GAP") for an image
-  no rule names.
+  no rule names, or `report-first-party-image-outside-coverage-groups`
+  ("NO COVERAGE GROUP") for a first-party image outside the coverage groups.
 
 Written and tested **before** anything was applied, because this policy rides on
 `mutate.kyverno.svc-ignore`, which intercepts pods, deployments, replicasets,
@@ -1680,12 +1681,12 @@ Residual risks, named rather than implied away:
 The signature policy and `require-first-party-signature-coverage` name four
 namespaces. `report-first-party-image-outside-coverage-groups`
 (`apps/kyverno-policies/manifests/report-first-party-image-outside-coverage-groups.yaml`)
-reports any `ghcr.io/olafkfreund/*` image on a Pod in any other namespace, in
+checks for `ghcr.io/olafkfreund/*` images on Pods in other namespaces, in
 `containers`, `initContainers` and `ephemeralContainers`. In a namespace with no
 group every first-party image is uncovered, so the rule has no image list to
 keep in step.
 
-**Audit only: it reports, it never blocks.** It excludes `factory`, `gateway`,
+**Enforce denies Pods with an uncovered first-party image at admission.** It excludes `factory`, `gateway`,
 `fides` and `fides-reporter` (they have their own rules) and `kube-system`,
 `kube-public` and `kube-node-lease` (cluster-owned; a first-party image there
 would go unchecked). `assert-signature-lists-agree.py` (check E) fails CI if
@@ -1693,8 +1694,13 @@ the exclude list drifts from the covered namespaces or takes any other shape.
 Like the coverage policy it has `failurePolicy: Ignore` and `background: true`,
 and reads only the Pod spec.
 
-Read it like the coverage policy: `fail` is a first-party image in a namespace
-with no group, `skip` is checked and clean.
+| PolicyReport result | Meaning |
+|---------------------|---------|
+| `fail` | An existing Pod with a first-party image was admitted before the flip or while Kyverno was down. |
+| `skip` | The Pod has no first-party image. |
+
+A denied CREATE leaves no PolicyReport row. Read the admission response or the
+controller's `FailedCreate` event for the denial.
 
 ```bash
 kubectl get polr -A -o json | jq -r '.items[] | .metadata.namespace as $n | .results[]?
@@ -1706,15 +1712,17 @@ A `fail` means: give the namespace a group (a `verifyImages` rule plus a
 coverage rule, and add the namespace to the exclude list in the same commit) or
 move the workload.
 
-**Flipping it to Enforce is the owner's decision.** Do it only after seven
-consecutive days with no `fail` row for this policy across a background scan
-and with the four covered namespaces unchanged. The flip is its own PR that
-sets `validationFailureAction: Enforce` and keeps `tests/` green
-(`kyverno test apps/kyverno-policies/tests`, CLI v1.18.2). After the owner
-syncs it, confirm the denial with
-`kubectl apply --dry-run=server` of a Pod carrying a first-party image in a
-throwaway namespace; that proof is only possible after the flip, because Audit
-admits the request. Roll back by reverting the flip commit. Enforce is off today.
+The policy switched to Enforce on 2026-12-12 (factory-gitops#457) after Audit
+recorded 0 `fail` rows since 2026-11-16, with 33 `skip` rows on 2026-12-12.
+After Argo syncs, confirm the denial with a server-side dry run:
+
+```bash
+kubectl --context k3d-factory -n default run catchall-proof --image=ghcr.io/olafkfreund/aifactory:proof --restart=Never --dry-run=server
+```
+
+Expect a nonzero exit with `NO COVERAGE GROUP (Factory#3701)`. For immediate
+rollback, run `./PANIC.sh 1`. Revert the flip commit in Git and run
+`./PANIC.sh restore` once the revert reaches main to re-enable auto-sync.
 
 ## Live check: kubectl debug (Factory#3701)
 
@@ -1743,9 +1751,9 @@ admitted.
 ## Notes
 
 - Scope is deliberately the four application namespaces (`factory`, `gateway`,
-  `fides`, `fides-reporter`) only. Other namespaces are
-  reported, not verified, by the Audit-only catch-all above; the Kubernetes
-  system namespaces are excluded from both.
+  `fides`, `fides-reporter`) only. First-party images in other namespaces are
+  denied by the catch-all above (no verification runs there). The listed
+  Kubernetes system namespaces are excluded.
 - `verifyDigest: false` / `mutateDigest: false`: we verify
   the signature but do not yet require digest-pinned references or rewrite tags
   to digests. Digest pinning is a separate hardening step that can ride along

@@ -87,6 +87,11 @@ None yet.
 
 ## Evidence
 
+- 1: `test "$(yq '.spec.validationFailureAction + " " + .spec.failurePolicy' <catch-all manifest>)" = "Enforce Ignore"` → exit 0; `bash -n PANIC.sh` plus greps → exit 0, `for p in "$POLICY" "$COVERAGE" "$CATCHALL"` at line 105, CATCHALL count 5; stale-wording grep → no match; `python3 apps/kyverno-policies/assert-signature-lists-agree.py` → exit 0 (26 globs, 10 signature rules, 3 coverage rules, 4 namespaces agree)
+- 1 red: the same `test "$(yq ...)" = "Enforce Ignore"` before the change → exit 1 (manifest said `Audit Ignore`)
+- O1: `test "$(yq ...)" = "Enforce Ignore"` → exit 0
+- O3: `grep -c CATCHALL apps/kyverno-policies/PANIC.sh` → 5; `bash -n apps/kyverno-policies/PANIC.sh` → exit 0
+
 ## Review triage
 
 - codex-plan r1: 9 findings
