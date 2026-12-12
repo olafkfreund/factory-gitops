@@ -104,3 +104,7 @@ None yet.
 - codex-plan r1 F7 Closes would close #457 before the live proof => fixed (Refs #457)
 - codex-plan r1 F8 the yq check exits 0 on Audit => fixed (test assertion)
 - codex-plan r1 F9 the deny message says images are admitted => fixed (message wording)
+- claude-diff r1: 3 findings
+- claude-diff r1 F1 the proof command uses --context k3d-factory while PANIC.sh defaults CTX=factory => rejected: the live context is k3d-factory, so the doc is right; PANIC.sh's CTX=factory default is older than this change and out of scope (operators pass CTX=)
+- claude-diff r1 F2 the doc rollback drops the plan's follow-up check and says flip commit => fixed (docs rollback names the merge commit and the status check)
+- claude-diff r1 F3 the skip row omits excluded namespaces; Ignore also admits on a webhook timeout => fixed (table wording)

@@ -1696,8 +1696,8 @@ and reads only the Pod spec.
 
 | PolicyReport result | Meaning |
 |---------------------|---------|
-| `fail` | An existing Pod with a first-party image was admitted before the flip or while Kyverno was down. |
-| `skip` | The Pod has no first-party image. |
+| `fail` | An existing Pod with a first-party image was admitted before the flip, or while the webhook was down or timed out (`failurePolicy: Ignore`). |
+| `skip` | The Pod has no first-party image, or runs in an excluded namespace. |
 
 A denied CREATE leaves no PolicyReport row. Read the admission response or the
 controller's `FailedCreate` event for the denial.
@@ -1721,8 +1721,10 @@ kubectl --context k3d-factory -n default run catchall-proof --image=ghcr.io/olaf
 ```
 
 Expect a nonzero exit with `NO COVERAGE GROUP (Factory#3701)`. For immediate
-rollback, run `./PANIC.sh 1`. Revert the flip commit in Git and run
-`./PANIC.sh restore` once the revert reaches main to re-enable auto-sync.
+rollback, run `./PANIC.sh 1`. Revert the merge commit in Git and run
+`./PANIC.sh restore` once the revert reaches main to re-enable auto-sync. Then
+run `./PANIC.sh status` and check that auto-sync is back and the signature and
+coverage policies are `Enforce` again.
 
 ## Live check: kubectl debug (Factory#3701)
 
