@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 457
 spec: spec/2026-12-12-457-catchall-enforce.md
 coders:
