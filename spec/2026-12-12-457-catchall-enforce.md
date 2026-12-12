@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 457
 intent: intent/2026-12-12-457-catchall-enforce.md
 ---
