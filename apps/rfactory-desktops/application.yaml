@@ -15,7 +15,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/olafkfreund/RFactory
-    targetRevision: main
+    targetRevision: ops/2026-12-17-68-timing-2   # RFactory #68 D1 timing window; revert to main
     path: deploy/k8s/rfactory-desktops
     directory:
       exclude: "{namespace.yaml,application.yaml}"

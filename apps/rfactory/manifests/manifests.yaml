@@ -213,6 +213,7 @@ spec:
             - { name: RFACTORY_AGREED_ITEMS, value: "on" }   # RFactory #58; the scope Secret must agree (agreed_items_enabled)
             - { name: RFACTORY_DESKTOP, value: "1" }
             - { name: RFACTORY_CALLS, value: "1" }
+            - { name: RFACTORY_STARTUP_TIMING, value: "1" }   # RFactory #68 D1 timing window; revert after
             - { name: RFACTORY_RUNNER_URL, value: "https://rfactory-runner-api.rfactory-desktops.svc:8443" }
             - { name: RFACTORY_STT_URL, value: "http://127.0.0.1:8081" }
             - { name: RFACTORY_SCOPE_FILE, value: "/etc/rfactory/scope.json" }
