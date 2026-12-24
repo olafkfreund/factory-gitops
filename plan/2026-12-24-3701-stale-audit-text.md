@@ -282,3 +282,4 @@ None yet.
 - agy-plan r1 F3 Low `apps/kyverno-policies/manifests/verify-factory-image-signatures.yaml:53`: Missed stale present/future-tense phrase `"before Factory#522 flips this to Enforce"`, not  => fixed (d3357dc9da)
 - agy-plan r1 F4 Low `plan/2026-12-24-3701-stale-audit-text.md:67-69` (and `:27`): Proposed replacement for `apps/kyverno/application.yaml:7-9` (`"The signature and coverage policies are  => fixed (d3357dc9da)
 - agy-plan r1 F5 Low `plan/2026-12-24-3701-stale-audit-text.md:82-84`: Replacing `verify-factory-image-signatures.yaml:187` with `"ENFORCE since Factory#522: a violating Pod is denied."`  => fixed (d3357dc9da)
+- agy-plan r2: 0 findings
