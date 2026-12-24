@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 4053
 intent: intent/2026-12-23-4053-apiserver-egress-sync.md
 ---
