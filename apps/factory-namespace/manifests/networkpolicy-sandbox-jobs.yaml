@@ -206,7 +206,7 @@ spec:
         # agent node, which task pods must not reach.
         # Re-derive with: kubectl get endpoints kubernetes -n default
         - ipBlock:
-            cidr: 172.18.0.3/32  # k3d-factory-server-0 (p620)
+            cidr: 172.18.0.4/32  # k3d-factory-server-0 (p620)
       ports:
         - protocol: TCP
           port: 6443
