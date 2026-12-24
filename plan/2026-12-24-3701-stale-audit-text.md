@@ -291,3 +291,5 @@ None yet.
 - agy-plan r1 F4 Low `plan/2026-12-24-3701-stale-audit-text.md:67-69` (and `:27`): Proposed replacement for `apps/kyverno/application.yaml:7-9` (`"The signature and coverage policies are  => fixed (d3357dc9da)
 - agy-plan r1 F5 Low `plan/2026-12-24-3701-stale-audit-text.md:82-84`: Replacing `verify-factory-image-signatures.yaml:187` with `"ENFORCE since Factory#522: a violating Pod is denied."`  => fixed (d3357dc9da)
 - agy-plan r2: 0 findings
+- agy-diff r1: 1 finding
+- agy-diff r1 F1 Low plan/2026-12-24-3701-stale-audit-text.md:204-224 (and apps/kyverno-policies/manifests/verify-factory-image-signatures.yaml:191-193): The namespace-scope fix in the "W => rejected: true, but it is a one-time check of a comment; the rule names were read from the parsed policy
