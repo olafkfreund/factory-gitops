@@ -32,8 +32,12 @@ factory-gitops, issue olafkfreund/Factory#4053, base `main`. Both PRs say
 **The owner decides about each merge. Merging deploys to the live cluster.**
 
 Base: `origin/main` plus the one-line change of factory-gitops PR 479
-(Factory#4052, address 172.18.0.4). PR 479 should be merged first. The first
-change also applies without it. The second change edits that line.
+(Factory#4052, address 172.18.0.4). **Order: PR 479, then the
+first change, then the second. Do not merge the first change before PR 479.**
+Without PR 479 the hand-written address is the agent node; the job would write
+the server's address, the gate would pass, and task pods would run with a way to
+the agent node on 6443 and 443. Check before the first merge: egress rule 4 on
+`main` names the address of `kubectl get endpointslice kubernetes -n default`.
 
 ## Decisions (Decided by the manager on the owner's pre-approval of 2026-12-23)
 
@@ -214,11 +218,24 @@ Owner or manager, on the cluster host. First change:
    Expected: `factory-sandbox-jobs-apiserver ["/spec/egress"] ["RespectIgnoreDifferences=true"]`.
 3. Only then start the first job:
    `kubectl create job -n factory --from=cronjob/netpol-apiserver-sync sync-first`,
+   `kubectl wait -n factory --for=condition=complete job/sync-first --timeout=120s`,
    then `kubectl logs -n factory job/sync-first` shows `changed` or `unchanged`.
+   Then `kubectl delete job -n factory sync-first`, also when it failed (read the
+   log first): nothing else removes it, and a failed one raises a critical alert.
 4. `kubectl get netpol factory-sandbox-jobs-apiserver -n factory -o jsonpath='{.spec.egress}'`
    names the address from `kubectl get endpointslice kubernetes -n default`.
 5. After at least 10 minutes: the same address is still there,
-   `factory-namespace` is Synced, and the last job succeeded.
+   `factory-namespace` is Synced, and the last job succeeded. This shows only
+   that selfHeal leaves the address alone.
+6. A real sync leaves it alone too. While the hand-written address is still
+   there, start one sync of `factory-namespace` (Sync button in Argo CD, all
+   resources, or `argocd app sync factory-namespace`). Wait until
+   `kubectl get application factory-namespace -n argocd -o jsonpath='{.status.operationState.phase} {.status.operationState.finishedAt}'`
+   shows `Succeeded` with a new time, and at once repeat check 4. Expected: the
+   live address, not `192.0.2.1`. Also `kubectl get netpol
+   factory-sandbox-jobs-apiserver -n factory --show-managed-fields -o yaml` shows
+   no write of `spec.egress` by Argo CD after `finishedAt`, so a run of the CronJob
+   did not hide an overwrite.
 
 If the order differs: `factory-namespace` can sync before `root` has put the
 ignore rule on it. Then selfHeal may put `192.0.2.1` back over what a job wrote.
@@ -226,10 +243,10 @@ Nothing breaks, because the hand-written address is still there. Once the rule i
 live, the next run (at most two minutes) writes the address again and it stays.
 The CronJob also starts by itself, before or after these checks.
 
-If the address still flips back after checks 1 and 2 pass, do not merge the
+If the address still flips back after checks 1 and 2 pass, or check 6 fails, do not merge the
 second change. Roll the first one back.
 
-Second change: merge only when checks 4 and 5 pass on that day. The new policy
+Second change: merge only when checks 4, 5 and 6 pass on that day. The new policy
 already allows the server, so there is no window. After the merge repeat checks
 1 (for the new commit), 4 and 5, and see the next netpol-node-probe Job succeed.
 
@@ -260,7 +277,10 @@ objects. The hand-written address never left. Check it against
 
 Second change: revert its merge commit. This restores the hand-written address
 from that day; check it and correct it in the same revert PR. To undo both, revert
-the second first.
+the second first, wait until `factory-namespace` is Synced on that commit and
+the live `factory-sandbox-jobs-egress` names the address of the EndpointSlice,
+and only then revert the first. Done back to back, the new policy can go before
+the old address is back, and jobs are blocked. Delete a leftover `sync-first` job.
 
 ## Deviations
 
@@ -272,6 +292,6 @@ the second first.
 - 44 single removals of a guard in the first change (manifest lines, RBAC,
   ignore rule, script checks): each made a test fail.
 - Both patches apply to a fresh archive with the PR 479 line. The first also
-  applies without it.
+  applies without it, but must not be merged without it.
 
 ## Review triage

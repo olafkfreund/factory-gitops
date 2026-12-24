@@ -75,7 +75,11 @@ present and the gate still failed on a wrong node address.
   fall back to the placeholder. Today it lasts until a person edits.
 - Until the second change, a swap still leaves the old address allowed by the
   static entry, as today. The second change ends that.
-- `RespectIgnoreDifferences` behaviour is checked on the live Argo only after the merge.
+- `RespectIgnoreDifferences` acts only during a sync, so its effect is seen only on
+  the live Argo. The plan has the owner start one sync while the hand-written
+  address is still there, before the second change.
+- PR 479 must be merged first. Otherwise the gate would pass while the
+  hand-written address still opens the agent node.
 - The API server address must stay in 172.16.0.0/12 and there must be one server.
 
 ## Verification
