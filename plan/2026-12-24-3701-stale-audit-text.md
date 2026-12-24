@@ -274,6 +274,14 @@ None yet.
 
 ## Evidence
 
+- 1: 8935dbd822
+- 1: `check.sh` (the blocks in Tests as one script) → exit 0, before the change exit 1 with 10 failures
+- 1: `kyverno test` 1.18.2 on the six suites → 245 passed, 0 failed
+- 2: docs/image-signature-admission.md
+- O1: `check.sh`, stale phrases → none, before the change exit 1
+- O2: `check.sh`, parsed manifests against the old copy → equal
+- O3: `check.sh`, live check section → every kubectl line names its context
+
 ## Review triage
 
 - agy-plan r1: 5 findings
