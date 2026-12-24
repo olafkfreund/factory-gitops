@@ -286,13 +286,14 @@ the old address is back, and jobs are blocked. Delete a leftover `sync-first` jo
 
 ## Evidence
 
-- Tried on a copy (2026-12-24), not in this branch. First change: 7 passed;
-  on the old code 7 failed. Second change: 8 passed; its new test fails without
-  the removal (1 failed, 7 passed).
-- 44 single removals of a guard in the first change (manifest lines, RBAC,
-  ignore rule, script checks): each made a test fail.
-- Both patches apply to a fresh archive with the PR 479 line. The first also
-  applies without it, but must not be merged without it.
+- 1 red: `pytest .github/scripts/test_netpol_apiserver_sync.py` on the old files → 7 failed
+- 1: `pytest .github/scripts/test_netpol_apiserver_sync.py` → 7 passed on this branch
+- 1: `44 single removals of a guard, on copies` → each made a test fail
+- 2: `pytest .github/scripts/test_extract_all_embedded.py; kubectl kustomize apps/factory-namespace/manifests` → 4 passed, builds
+- 2: docs/runbooks/k3d-restart.md
+- O3: `pytest .github/scripts/test_netpol_apiserver_sync.py` → 7 passed
+- Step 3 is not in this change. Tried on a copy: 8 passed; its new test fails
+  without the removal (1 failed, 7 passed).
 
 ## Review triage
 
@@ -307,3 +308,7 @@ the old address is back, and jobs are blocked. Delete a leftover `sync-first` jo
 - agy-plan r2 F2 [blocker] Merged before PR 479, the first change would open the agent node to task pods => fixed (37b064f36c)
 - agy-plan r2 F3 The first job is not waited for and not deleted => fixed (37b064f36c)
 - agy-plan r2 F4 The rollback of both changes does not wait for the first revert => fixed (37b064f36c)
+- agy-diff r1: 3 findings
+- agy-diff r1 F1 The rights test does not check the namespaces => fixed (.github/scripts/test_netpol_apiserver_sync.py)
+- agy-diff r1 F2 The evidence is from a copy, not this branch => fixed (plan/2026-12-23-4053-apiserver-egress-sync.md)
+- agy-diff r1 F3 Unused import in sync.py => fixed (apps/factory-namespace/manifests/apiserver-egress.yaml)

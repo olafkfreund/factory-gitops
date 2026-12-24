@@ -116,6 +116,12 @@ def test_rights() -> None:
     ]
     bindings = [d for d in parts if "\nkind: RoleBinding\n" in d]
     assert len(bindings) == 2
+    # The right to patch is given in `factory`, the right to read in `default`.
+    for pair in (roles, bindings):
+        assert [re.findall(r"\n  namespace: (\S+)\n", d) for d in pair] == [
+            ["factory"],
+            ["default"],
+        ]
     for binding in bindings:
         assert "kind: Role, name: netpol-apiserver-sync }" in binding
         subject = "- { kind: ServiceAccount, name: netpol-apiserver-sync, namespace: factory }"
