@@ -2,7 +2,7 @@
 status: draft
 issue: 3701
 tiers:
-  1: "standard: comment and message-string edits in seven files with a parsed-YAML equality check"
+  1: "standard: comment, message-string and README edits in ten files with a parsed-YAML equality check"
   2: "light: documentation"
 reviewers:
   - agy (plan) # default plan review; Codex is paused
@@ -15,6 +15,9 @@ files:
   - .github/workflows/manifest-validate.yml
   - apps/kyverno-policies/manifests/verify-factory-image-signatures.yaml
   - apps/kyverno-policies/manifests/require-first-party-signature-coverage.yaml
+  - apps/kyverno-runner-probe/application.yaml
+  - apps/kyverno-runner-probe/manifests/manifests.yaml
+  - apps/kyverno-runner-probe/README.md
   - docs/image-signature-admission.md
   - plan/2026-12-24-3701-stale-audit-text.md
 dependencies: []
@@ -29,7 +32,8 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 The issue is `olafkfreund/Factory#3701`. Most of it is done:
 
 - Item 1, namespaces with no coverage group: catch-all added (factory-gitops#342),
-  then flipped to Enforce (factory-gitops#458).
+  then flipped to Enforce (factory-gitops#458, which closed factory-gitops#457;
+  the files cite #457).
 - Item 2, offline ephemeral-container tests for `factory`, `gateway` and `fides`:
   done (factory-gitops#336, #344). The live `kubectl debug` check is still open
   and is the owner's.
@@ -44,9 +48,23 @@ Enforce`. A reader could believe an unsigned image is admitted.
 
 ## Proposed outcome
 
-- **O1.** No comment or current-state documentation line says these policies only report.
+- **O1.** Of the lines in `apps`, `.github`, `docs` and `scripts` that contain
+  `audit` (any case) or `522`, none says the signature or coverage policies only
+  report today. Dated records may say it about the past. The two live strings
+  under Design / Rejected are the exception.
 - **O2.** No manifest changes once parsed, so Argo CD has nothing new to apply.
-- **O3.** The live ephemeral-container check is written as exact commands with an explicit context.
+- **O3.** The live ephemeral-container check is written as exact commands with an
+  explicit context.
+
+The same three files of `apps/kyverno-runner-probe` carried this text too, so
+they are included.
+
+Decided by the manager on the owner's pre-approval of 2026-12-23: after three
+reviews found more stale lines, one complete sweep was made over those four
+folders. 428 lines matched: 354 correct, 53 historical, 21 stale. Two of the
+stale lines are the live strings. The patch fixes or marks the rest. The sweep
+covers only lines with those two words. It does not prove anything about other
+wording.
 
 ## Design
 
@@ -70,42 +88,63 @@ Risk: a comment edit that damages YAML. Step 1 compares the parsed documents.
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 no comment or doc line says report-only | the grep in Tests prints nothing | pre-merge |
+| O1 no matching line says report-only | the grep and marker blocks in Tests print nothing | pre-merge |
 | O2 parsed manifests unchanged | the yq comparison in Tests prints nothing | pre-merge |
 | O3 live check has exact commands | the live-check block in Tests prints nothing | pre-merge |
 
 ## Steps
 
-1. Comments and one CI message string, no manifest value changes:
-   - `apps/kyverno/application.yaml:7-9`: replace "AUDIT-ONLY ... does NOT deny
-     Pods ... path to Enforce" with "The signature and coverage policies are
-     Enforce (Factory#522): a violating Pod is denied."
+1. Comments, one README section and one CI message string. No manifest value
+   changes.
+   - `apps/kyverno/application.yaml:7-9`: replace "AUDIT-ONLY ... path to
+     Enforce" with "The signature policy (Factory#522) and the coverage policy
+     (Factory#3664) are Enforce: a violating Pod is denied."
    - `apps/kyverno-policies/manifests/deploy-dryrun-sa-dryrun-only.yaml:27-28`:
      "Unlike the signature policies here, which are Audit" becomes "Like the
      signature policies here".
-   - `.github/workflows/manifest-validate.yml:825-828`: "Kyverno is in Audit mode
+   - `.github/workflows/manifest-validate.yml`, comment above the ratchet
+     (lines 589-595): no policy in `apps/kyverno-policies` checks
+     `securityContext`, so none rejects such a pod. The signature policy checks
+     images, not hardening. This step is CI-side. Do not claim it is the only
+     enforcement anywhere.
+   - Same file, message at lines 825-828: "Kyverno is in Audit mode
      (Factory#522) and will ADMIT this pod" becomes "No Kyverno policy checks
      securityContext, so the pod is admitted". The check itself is unchanged.
    - `apps/kyverno-policies/application.yaml:9`: "AUDIT MODE ONLY." becomes
      "The signature and coverage policies ENFORCE."
-   - `apps/kyverno/manifests/kustomization.yaml:11-13`: say the signature and
+   - `apps/kyverno/manifests/kustomization.yaml:11-13`: the signature and
      coverage policies are Enforce with `failurePolicy: Ignore`, so a Kyverno
-     outage does not block admission through them, and that
+     outage does not block admission through them.
      `gate-task-pods-on-network-policy` is the one (scoped) `Fail` policy.
-   - `apps/kyverno-policies/manifests/verify-factory-image-signatures.yaml`:
-     line 22 "is in Audit that is" becomes "was in Audit that was"; line 187
-     delete "AUDIT/WARN ONLY — report to PolicyReports, do NOT deny." and write
-     "ENFORCE since Factory#522: a violating Pod is denied."; lines 213-214
-     say: a Kyverno outage or webhook timeout admits, but a webhook that answers
-     and cannot verify still denies; line 250 drop "Audit phase:"; line 577
-     "nothing but Audit noise" becomes "nothing but denied Pods".
+   - `apps/kyverno-policies/manifests/verify-factory-image-signatures.yaml`: the
+     comment "WHAT THIS NOW BLOCKS" names the four namespaces the rules match
+     instead of "every namespace except kube-system and kyverno". Also:
+     - line 22: "is in Audit that is" becomes "was in Audit that was";
+     - line 53: drop "and especially before Factory#522 flips this to Enforce";
+     - lines 187-189: delete the "AUDIT/WARN ONLY" line and the empty `#` line.
+       Extend the existing "ENFORCE since Factory#522" line with ": a violating
+       Pod is denied." Do not add a second ENFORCE line;
+     - lines 213-214: a Kyverno outage or webhook timeout admits, but a webhook
+       that answers and cannot verify still denies;
+     - line 250: drop "Audit phase:";
+     - line 577: "nothing but Audit noise" becomes "nothing but denied Pods".
    - `apps/kyverno-policies/manifests/require-first-party-signature-coverage.yaml`,
      above "Measured on kyverno v1.18.2" (about line 106): add "HISTORICAL
      (this paragraph and the next): measured at Audit. At Enforce the Pod is
      denied."
+   - `apps/kyverno-runner-probe/manifests/manifests.yaml`, header comments only
+     (above the first `---`): line 16 "Enforce is" becomes "Enforce was". Mark
+     lines 122-131 HISTORICAL, in the past tense, and add "The policy is Enforce
+     now (Factory#3664): a Pod it matches and fails is denied."
+   - `apps/kyverno-runner-probe/application.yaml:15`: "Factory#522 must read
+     THIS ... before flipping" becomes "Factory#522's flip to Enforce was to be
+     judged from THIS, not from the at-rest board."
+   - `apps/kyverno-runner-probe/README.md:140`: heading becomes "The #522 gate
+     had a third term". Say the flip has happened and keep the SQL.
    → verify by the yq comparison, the list script and the suites in Tests.
    Deps: none
-   Traps: do not touch the annotation or the `message:` string. The gate policy
+   Traps: do not touch the annotation or the `message:` string. Do not edit the
+   `probe.py` text inside the probe ConfigMap: that changes a manifest value. The gate policy
    makes the Kyverno CLI segfault unless `matchConditions` is removed on a copy.
    Skills: none
 2. `docs/image-signature-admission.md`:
@@ -128,6 +167,9 @@ Risk: a comment edit that damages YAML. Step 1 compares the parsed documents.
    Skills: none
 
 ## Post-merge
+
+The commands name the context `k3d-factory`, as the catch-all section of the
+document does. Some scripts here use `factory`. Use the name your kubeconfig has.
 
 Owner only. It writes to the production cluster. It is not part of this change
 and does not block the merge. Expected: each `debug` is denied with
@@ -157,24 +199,29 @@ owner accepts that, or after a follow-up fixes them.
 
 ## Tests
 
-From the repo root. The grep must print nothing:
+From the repo root. The grep must print nothing. Before the change it prints
+the stale lines:
 
 ```bash
 D=docs/image-signature-admission.md
-grep -rniE 'AUDIT.ONLY|AUDIT MODE ONLY|AUDIT/WARN ONLY|does NOT deny|do NOT deny|which are Audit|in Audit mode|not a gate|report signal here|# Audit phase:|validationFailureAction: Audit \(see|ride along|what would (have been|be) denied|returns the reason as a warning|light for the next phase' \
-  apps/kyverno apps/kyverno-policies .github/workflows "$D"
+grep -rniE 'AUDIT.ONLY|AUDIT MODE ONLY|AUDIT/WARN ONLY|does NOT deny|do NOT deny|which are Audit|in Audit mode|not a gate|report signal here|# Audit phase:|validationFailureAction: Audit \(see|ride along|what would (have been|be) denied|returns the reason as a warning|light for the next phase|it CONSTRAINS NOTHING|policy is `Audit` for everything|Enforce is "Audit is quiet|emit no admission warning at Audit|neither channel says|flips this to Enforce|must read THIS|gate has a third term now' \
+  apps/kyverno apps/kyverno-policies apps/kyverno-runner-probe .github/workflows "$D"
 ```
 
-The historical markers and the live-check commands must hold. Prints nothing:
+The markers and the live-check commands must hold. Prints nothing:
 
 ```bash
 D=docs/image-signature-admission.md
-C=apps/kyverno-policies/manifests/require-first-party-signature-coverage.yaml
-grep -qF 'HISTORICAL (this paragraph and the next)' $C || echo "no marker in $C"
-for m in 'as of that date: **do not flip yet**' 'Historical: this was run on 2026-08-05' \
-  'Historical (2026-08-07): the flip has since happened.'; do
-  grep -qF "$m" $D || echo "no marker: $m"
-done
+P=apps/kyverno-policies/manifests
+has() { grep -qF "$2" "$1" || echo "$1 lacks: $2"; }
+has $P/require-first-party-signature-coverage.yaml 'HISTORICAL (this paragraph and the next)'
+has $P/verify-factory-image-signatures.yaml 'was in Audit that was'
+has $P/verify-factory-image-signatures.yaml 'nothing but denied Pods'
+has apps/kyverno/application.yaml 'coverage policy (Factory#3664)'
+has apps/kyverno-runner-probe/README.md 'Historical: the flip to `Enforce` has happened.'
+has $D 'as of that date: **do not flip yet**'
+has $D 'Historical: this was run on 2026-08-05'
+has $D 'Historical (2026-08-07): the flip has since happened.'
 live=$(awk '/^## Live check: kubectl debug/{f=1;next} /^## /{f=0} f' $D)
 grep 'kubectl ' <<<"$live" | grep -v -- '--context k3d-factory'
 grep -qF -- '--field-selector=status.phase=Running' <<<"$live" || echo "no Running selector"
@@ -183,7 +230,7 @@ grep -qF -- '--field-selector=status.phase=Running' <<<"$live" || echo "no Runni
 The comparison must print nothing, and the list script must print `ok`:
 
 ```bash
-for y in apps/kyverno/application.yaml apps/kyverno-policies/application.yaml apps/kyverno/manifests/kustomization.yaml apps/kyverno-policies/manifests/*.yaml; do
+for y in apps/kyverno/application.yaml apps/kyverno/manifests/kustomization.yaml apps/kyverno-policies/application.yaml apps/kyverno-policies/manifests/*.yaml apps/kyverno-runner-probe/application.yaml apps/kyverno-runner-probe/manifests/manifests.yaml; do
   [ "$(git show origin/main:"$y" | yq -o=json)" = "$(yq -o=json "$y")" ] || echo "CHANGED $y"
 done
 python3 apps/kyverno-policies/assert-signature-lists-agree.py
@@ -212,6 +259,10 @@ done
 ```
 
 Expected: 3, 13, 16, 8, 171 and 34 passed, 0 failed.
+
+A trial of the change on 2026-12-24 passed all of the above, with the suites run
+without network. Each of the 29 changed blocks was undone alone on a copy, and
+the grep, marker or comparison blocks failed every time.
 
 ## Rollback
 
