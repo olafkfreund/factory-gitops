@@ -3,9 +3,9 @@ status: draft
 issue: 4053
 spec: spec/2026-12-23-4053-apiserver-egress-sync.md
 tiers:
-  1: "heavy — network security rule on the production cluster"
-  2: "heavy — RBAC and a job that edits a NetworkPolicy in production"
-  3: "standard — messages only, but one sits inside a Fail-policy Kyverno patch"
+  1: "heavy — RBAC and a job that edits a NetworkPolicy in production"
+  2: "standard — messages and comments; one is a string in a POSIX sh script"
+  3: "heavy — removes a network security rule on the production cluster"
 reviewers:
   - agy (plan) # default plan review; the work is heavy
   - agy (diff) # independent diff review of a security change
@@ -15,7 +15,6 @@ files:
   - apps/factory-namespace/manifests/networkpolicy-sandbox-jobs.yaml
   - apps/factory-namespace/application.yaml
   - apps/netpol-node-probe/manifests/manifests.yaml
-  - apps/kyverno-policies/manifests/gate-task-pods-on-network-policy.yaml
   - .github/scripts/test_netpol_apiserver_sync.py
   - .github/workflows/netpol-apiserver-sync-test.yml
   - docs/runbooks/k3d-restart.md
@@ -28,142 +27,251 @@ dependencies:
 
 # Plan: the sandbox rule follows the API server address
 
-factory-gitops, issue olafkfreund/Factory#4053, base `main`. The PR says
-`Refs olafkfreund/Factory#4053` and closes it only after the post-merge checks.
-**The owner decides about the merge. Merging deploys to the live cluster.**
+factory-gitops, issue olafkfreund/Factory#4053, base `main`. Both PRs say
+`Refs olafkfreund/Factory#4053`. The second one closes it, after its checks.
+**The owner decides about each merge. Merging deploys to the live cluster.**
 
-Precondition: factory-gitops PR 479 (Factory#4052, address 172.18.0.4) is merged
-first. This change removes the line it edits.
+Base: `origin/main` plus the one-line change of factory-gitops PR 479
+(Factory#4052, address 172.18.0.4). PR 479 should be merged first. The first
+change also applies without it. The second change edits that line.
 
 ## Decisions (Decided by the manager on the owner's pre-approval of 2026-12-23)
 
 - A CronJob writes the API server's address into its own NetworkPolicy
   `factory-sandbox-jobs-apiserver`. Git holds `192.0.2.1/32` (fails closed).
-- The hand-written node address leaves `factory-sandbox-jobs-egress`. Keeping
-  it would open the agent node after a swap.
-- Argo CD ignores only `spec.egress` of the new policy
-  (`ignoreDifferences` + `RespectIgnoreDifferences=true`).
+- Two changes. The first adds the job beside the hand-written address. The second
+  removes the address after the job has written the live one. Neither merge has a
+  time without a working rule.
+- The address does leave in the end. Keeping it would open the agent node after a
+  swap.
+- The `netpol-gate` script is not changed. Its hint names egress rule 4, and the
+  script is copied five times into
+  `apps/kyverno-policies/tests/patched-gate-task-pods-on-network-policy.yaml`
+  with no generator. A comment on rule 4 sends the reader to the new policy.
+- Argo CD ignores only `spec.egress` of the new policy.
 - Rights by `resourceNames`: get and patch one NetworkPolicy, get one
   EndpointSlice. No create.
 - Only port 6443 on the node address. kube-router filters after address
-  translation, so 443 was never needed there. ClusterIP keeps 6443 and 443.
+  translation. ClusterIP keeps 6443 and 443.
 - Rejected: fixed node addresses (needs network surgery on the live nodes, lost
   at recreate), a subnet CIDR (opens the load balancer), alert only (jobs stay
   blocked).
 - Known limit: the job's token can patch that policy's whole spec.
 - Known limit: a failing job keeps the last address. After a swap the old one
-  stays allowed on 6443 (only that port) until a run succeeds. No fallback to the
-  placeholder.
+  stays allowed on 6443 until a run succeeds. No fallback to the placeholder.
 
 ## Done when
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 After a restart that moves addresses, sandboxed jobs start again without an edit | `test_netpol_apiserver_sync.py` swap case | pre-merge |
-| O2 The rule never allows the agent node or the load balancer once it has followed the address | same test: only the endpoint address, no hand-written node address | pre-merge |
-| O3 A failing job writes no new address and is reported | same test: placeholder, refused input keeps the last value, job outside the rule, wiring, API call; job-watchdog covers all CronJobs | pre-merge |
-| O4 The live policy holds the live address and Argo CD leaves it there | Post-merge steps 1 to 3 | post-merge |
+| O1 After a restart that moves addresses, sandboxed jobs start again without an edit | `test_sync` swap case; the live policy holds the live address and keeps it | first change, before and after its merge |
+| O2 The rule never allows the agent node or the load balancer once it has followed the address | `test_sync` (only the endpoint address); `test_old_rule_has_no_node_address` | second change |
+| O3 A failing job writes no new address and is reported | `test_sync`, `test_api`, `test_job`, `test_rights`, `test_wiring`, `test_policy`; `job-watchdog` covers all CronJobs | first change, before the merge |
 
 ## Steps
 
-A tried patch of all steps exists (`wave4/gitops4053.patch` in the manager's
-scratchpad). The text below is enough without it.
+A tried patch of the first change is `wave4/gitops4053.patch` in the manager's
+scratchpad, the second is `wave4/gitops4053-part2.patch`, the test is in
+`wave4/gitops4053-tests/`. The text below says what they do.
 
-1. `networkpolicy-sandbox-jobs.yaml`, egress rule 4 (about lines 190-213):
-   delete the `ipBlock` for `172.18.0.x/32` and its comment, keep
-   `10.43.0.1/32` with ports 6443 and 443, and rewrite the rule comment to say
-   why the node address now lives in `apiserver-egress.yaml` and must not be
-   added back. Write `.github/scripts/test_netpol_apiserver_sync.py` first and
-   see it fail on the old file.
+1. First change. Write `.github/scripts/test_netpol_apiserver_sync.py`, see it
+   fail, then add the parts below.
    Deps: none
-   Traps: leave `172.18.0.1/32` (Ollama). Keep "rule 4" numbering: comments
-   refer to it.
-   Skills: none
-2. New `apiserver-egress.yaml` (NetworkPolicy, ServiceAccount, Role and
-   RoleBinding in `factory` and in `default`, ConfigMap `sync.py`, CronJob
-   `*/2 * * * *`), add it to `kustomization.yaml`, add `ignoreDifferences` and
-   `RespectIgnoreDifferences=true` to `application.yaml`, add the workflow
-   `netpol-apiserver-sync-test.yml`.
-   `sync.py`: read
-   `/apis/discovery.k8s.io/v1/namespaces/default/endpointslices/kubernetes`;
-   require one address, IPv4 in 172.16.0.0/12, ports `[6443]`, else raise;
-   merge-patch `spec.egress` only when it differs.
+   red: `python3 -m pytest -q .github/scripts/test_netpol_apiserver_sync.py`
+   (7 failed before, 7 passed after; extract `sync.py` first, see Tests)
+
+   a. New `apps/factory-namespace/manifests/apiserver-egress.yaml`, listed in
+   `kustomization.yaml` as `- apiserver-egress.yaml`. The policy is exactly:
+
+   ```yaml
+   apiVersion: networking.k8s.io/v1
+   kind: NetworkPolicy
+   metadata:
+     name: factory-sandbox-jobs-apiserver
+     namespace: factory
+     labels:
+       app.kubernetes.io/part-of: factory
+   spec:
+     podSelector:
+       matchLabels:
+         factory.io/kind: task
+       matchExpressions:
+         - { key: factory.io/run-kind, operator: DoesNotExist }
+     policyTypes:
+       - Egress
+     egress:
+       - to:
+           - ipBlock:
+               cidr: 192.0.2.1/32
+         ports:
+           - protocol: TCP
+             port: 6443
+   ```
+
+   The `matchExpressions` line keeps investigation pods out. They must not reach
+   the API server. The test compares this `podSelector` with the one of
+   `factory-sandbox-jobs-egress`.
+
+   b. In the same file: ServiceAccount `netpol-apiserver-sync` in `factory`.
+   Role and RoleBinding of that name in `factory`
+   (`apiGroups: ["networking.k8s.io"]`, `resources: ["networkpolicies"]`,
+   `resourceNames: ["factory-sandbox-jobs-apiserver"]`,
+   `verbs: ["get", "patch"]`) and in `default`
+   (`apiGroups: ["discovery.k8s.io"]`, `resources: ["endpointslices"]`,
+   `resourceNames: ["kubernetes"]`, `verbs: ["get"]`). Both bindings name the
+   ServiceAccount in `factory`.
+
+   c. In the same file: ConfigMap `netpol-apiserver-sync-script`, key `sync.py`,
+   standard library only.
+   - GET `/apis/discovery.k8s.io/v1/namespaces/default/endpointslices/kubernetes`.
+   - Require one address, ports `[6443]`, IPv4 (`ipaddress.IPv4Address`) in
+     `172.16.0.0/12`. Else raise and write nothing.
+   - GET the policy under
+     `/apis/networking.k8s.io/v1/namespaces/factory/networkpolicies/`. If
+     `spec.egress` differs from the one wanted (that address `/32`, TCP 6443),
+     merge-patch `{"spec": {"egress": ...}}`. Else write nothing.
+   - Call `https://kubernetes.default.svc` with the ServiceAccount token, TLS
+     checked against the ServiceAccount `ca.crt`, timeout 15 s, content type
+     `application/merge-patch+json`.
+   - Keep `extract_embedded_script.py` able to extract it.
+
+   d. In the same file: CronJob `netpol-apiserver-sync` in `factory`.
+   - `schedule: "*/2 * * * *"`, `concurrencyPolicy: Forbid`,
+     `startingDeadlineSeconds: 60` (else it stops after 100 missed runs),
+     `successfulJobsHistoryLimit: 1`, `failedJobsHistoryLimit: 3`.
+   - Job: `backoffLimit: 1`, `activeDeadlineSeconds: 100`,
+     `restartPolicy: Never`, `serviceAccountName: netpol-apiserver-sync`,
+     `enableServiceLinks: false`.
+   - Pod labels only `app: netpol-apiserver-sync`. No `factory.io/kind`, or the
+     job is under the rule it repairs.
+   - Pod: `runAsNonRoot: true`, user and group 65534,
+     `seccompProfile: { type: RuntimeDefault }`.
+   - Container: the `python:3.12-slim@sha256:646fb0bc...` digest already pinned
+     in `apps/job-watchdog`, `python3 /script/sync.py`,
+     `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, drop
+     `ALL`, requests 10m CPU and 32Mi, memory limit 96Mi, the ConfigMap mounted
+     read-only at `/script`.
+
+   e. `apps/factory-namespace/application.yaml`, at the end of `spec`:
+
+   ```yaml
+       syncOptions:
+         - RespectIgnoreDifferences=true
+     ignoreDifferences:
+       - group: networking.k8s.io
+         kind: NetworkPolicy
+         name: factory-sandbox-jobs-apiserver
+         namespace: factory
+         jsonPointers:
+           - /spec/egress
+   ```
+
+   (`syncOptions` sits under `syncPolicy`, `ignoreDifferences` under `spec`.)
+
+   f. `.github/workflows/netpol-apiserver-sync-test.yml`: on pull request, push
+   to `main` and dispatch; `contents: read`; same pinned checkout and
+   setup-python as the other test workflows; extract `sync.py` to
+   `/tmp/netpol_apiserver_sync_extracted.py`; run the test with `python3`.
+
+2. First change. Point the reader at the new policy.
    Deps: 1
-   Traps: the job pod must not carry `factory.io/kind` (it would be under the
-   rule it repairs). `startingDeadlineSeconds: 60` or the CronJob stops after
-   100 missed runs. Use the python image digest already pinned in the repo. The
-   script must be extractable by `extract_embedded_script.py`.
-   Skills: none
-3. `netpol-node-probe` "UNKNOWN" message: name the new policy and CronJob.
-   `gate-task-pods-on-network-policy.yaml`: the same in `allow_hint` (it sends
-   the operator to rule 4, which no longer holds a node address) and in the two
-   comments beside it.
-   `docs/runbooks/k3d-restart.md`: same in the symptom table, plus a section
-   "The API server address" (what keeps it, how to check, how to run it at
-   once).
-   Deps: 2
-   Traps: the probe script is POSIX sh inside a ConfigMap; no backticks or
-   quotes inside the echo string. The gate script is inside a Kyverno patch: no
-   dollar-paren anywhere, comments included. Its Kyverno checks run in
-   `manifest-validate.yml`; they must pass before the merge.
-   Skills: none
+   - `networkpolicy-sandbox-jobs.yaml`: only add to the comment of egress rule 4
+     that a `netpol-gate` failure on this leg is looked up first in
+     `factory-sandbox-jobs-apiserver` (`apiserver-egress.yaml`). The rule itself
+     does not change.
+   - `netpol-node-probe` "UNKNOWN" message: "Either policy is enforced and
+     factory-sandbox-jobs-apiserver holds an old API server address (see the
+     netpol-apiserver-sync CronJob), or this pod has no network."
+   - `docs/runbooks/k3d-restart.md`: the "UNKNOWN" row names the new policy. New
+     section "The API server address": the CronJob keeps it; how to compare the
+     EndpointSlice with the policy, how to list the jobs, how to start one; what
+     a difference and `192.0.2.1` mean.
+   Traps: the probe script is POSIX sh inside a ConfigMap; no backticks or quotes
+   inside the echo string. Do not edit the gate script or the Kyverno fixture.
 
-## What happens at the merge
-
-1. Argo CD's root app updates the `factory-namespace` Application
-   (ignoreDifferences). The Kyverno policy app syncs the new gate message; only
-   new pods get it.
-2. `factory-namespace` syncs: the new objects appear and the static node address
-   is removed.
-3. Until the first CronJob run (up to about 2 minutes plus pod start) sandboxed
-   jobs cannot reach the API: `netpol-gate` refuses new ones, and a running
-   verify job cannot dispatch lanes. Merge with no task Jobs running
-   (`kubectl get jobs -n factory`) and post on the agent bus first.
-4. A netpol-node-probe run inside that window may fail once.
-
-If the sync lands before the Application change, selfHeal may put the
-placeholder back once; the next run repairs it.
+3. Second change, its own PR, only after the checks under Post-merge pass.
+   Deps: 1, 2
+   - Add `test_old_rule_has_no_node_address` to the test: the only `172.18.`
+     address left in `networkpolicy-sandbox-jobs.yaml` is `172.18.0.1` (Ollama).
+   - Delete the `ipBlock` of the server node in egress rule 4 and its comment.
+     Keep `10.43.0.1/32` with 6443 and 443.
+   - Rewrite the rule 4 comment: only the ClusterIP is written here; the node
+     address is in `factory-sandbox-jobs-apiserver`, kept by the CronJob; do not
+     add it back here.
+   red: `python3 -m pytest -q .github/scripts/test_netpol_apiserver_sync.py`
+   (1 failed, 7 passed with the new test alone; 8 passed after)
+   Traps: leave `172.18.0.1/32`. Keep the name "rule 4": the gate hint uses it.
 
 ## Post-merge
 
-Owner or manager, on the cluster host.
+Owner or manager, on the cluster host. First change:
 
-1. Close the window at once:
+1. Both applications have synced the merge commit or a later one:
+   `kubectl get applications.argoproj.io -n argocd root factory-namespace -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.sync.status}{" "}{.status.sync.revision}{"\n"}{end}'`
+   Expected: two lines, both `Synced`, with that commit.
+2. The ignore rule is live:
+   `kubectl get application factory-namespace -n argocd -o jsonpath='{.spec.ignoreDifferences[0].name} {.spec.ignoreDifferences[0].jsonPointers} {.spec.syncPolicy.syncOptions}'`
+   Expected: `factory-sandbox-jobs-apiserver ["/spec/egress"] ["RespectIgnoreDifferences=true"]`.
+3. Only then start the first job:
    `kubectl create job -n factory --from=cronjob/netpol-apiserver-sync sync-first`,
    then `kubectl logs -n factory job/sync-first` shows `changed` or `unchanged`.
-2. `kubectl get netpol factory-sandbox-jobs-apiserver -n factory -o jsonpath='{.spec.egress}'`
+4. `kubectl get netpol factory-sandbox-jobs-apiserver -n factory -o jsonpath='{.spec.egress}'`
    names the address from `kubectl get endpointslice kubernetes -n default`.
-3. After at least 10 minutes: `factory-namespace` is Synced, the address is
-   still there, and the next netpol-node-probe Job succeeded. If the address
-   flips back to `192.0.2.1`, roll back.
-4. At the next planned restart, confirm O1 (the job log shows `changed` if
-   addresses moved). Do not restart the cluster only for this.
+5. After at least 10 minutes: the same address is still there,
+   `factory-namespace` is Synced, and the last job succeeded.
+
+If the order differs: `factory-namespace` can sync before `root` has put the
+ignore rule on it. Then selfHeal may put `192.0.2.1` back over what a job wrote.
+Nothing breaks, because the hand-written address is still there. Once the rule is
+live, the next run (at most two minutes) writes the address again and it stays.
+The CronJob also starts by itself, before or after these checks.
+
+If the address still flips back after checks 1 and 2 pass, do not merge the
+second change. Roll the first one back.
+
+Second change: merge only when checks 4 and 5 pass on that day. The new policy
+already allows the server, so there is no window. After the merge repeat checks
+1 (for the new commit), 4 and 5, and see the next netpol-node-probe Job succeed.
+
+At the next planned restart, confirm O1 (the job log shows `changed` if
+addresses moved). Do not restart the cluster only for this.
 
 ## Tests
 
 ```bash
+export SYNC_EXTRACTED="$(mktemp -d)/sync.py"
 python3 .github/scripts/extract_embedded_script.py \
-  apps/factory-namespace/manifests/apiserver-egress.yaml sync.py /tmp/netpol_apiserver_sync_extracted.py
-python3 .github/scripts/test_netpol_apiserver_sync.py          # OK
-python3 .github/scripts/check_workflow_duplication.py          # rc 0
-python3 .github/scripts/test_extract_all_embedded.py           # 4 passed
-kubectl kustomize apps/factory-namespace/manifests             # builds
+  apps/factory-namespace/manifests/apiserver-egress.yaml sync.py "$SYNC_EXTRACTED"
+python3 -m pytest -q .github/scripts/test_netpol_apiserver_sync.py  # 7 passed; 8 after step 3
+python3 -m pytest -q .github/scripts/test_extract_all_embedded.py   # 4 passed
+python3 .github/scripts/check_workflow_duplication.py               # rc 0
+kubectl kustomize apps/factory-namespace/manifests                  # builds
 ```
 
-The Kyverno CLI and kubeconform are not on the authoring host; CI
-(`manifest-validate.yml`) is their check.
-
-Run with a temporary HOME.
+Run with a temporary HOME. CI runs the test with plain `python3`, which runs all
+`test_` functions. The Kyverno CLI and kubeconform are not on the authoring host;
+CI (`manifest-validate.yml`) is their check.
 
 ## Rollback
 
-Revert the merge commit on `main` (owner). Argo prunes the new objects and
-restores the static entry. That entry holds the address from the day of the
-merge: check `kubectl get endpointslice kubernetes -n default` and correct it in
-the same revert PR.
+First change alone: revert its merge commit on `main` (owner). Argo prunes the new
+objects. The hand-written address never left. Check it against
+`kubectl get endpointslice kubernetes -n default`.
+
+Second change: revert its merge commit. This restores the hand-written address
+from that day; check it and correct it in the same revert PR. To undo both, revert
+the second first.
 
 ## Deviations
 
 ## Evidence
+
+- Tried on a copy (2026-12-24), not in this branch. First change: 7 passed;
+  on the old code 7 failed. Second change: 8 passed; its new test fails without
+  the removal (1 failed, 7 passed).
+- 44 single removals of a guard in the first change (manifest lines, RBAC,
+  ignore rule, script checks): each made a test fail.
+- Both patches apply to a fresh archive with the PR 479 line. The first also
+  applies without it.
 
 ## Review triage

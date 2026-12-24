@@ -39,3 +39,8 @@ None. Settled here (Decided by the manager on the owner's pre-approval of 2026-1
 
 - Automate, do not only alert: an alert still leaves every job blocked until a person acts.
 - The hand-written node address is removed, not kept beside the automatic one.
+- It is removed in a second, small change, after the job has written the live
+  address. So no merge leaves a time without a working rule. O1 and O3 hold after
+  the first change. O2 holds after the second.
+- The `netpol-gate` hint text stays as it is. Rule 4, which it names, gets a
+  comment that sends the reader to the new policy.
