@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3701
 tiers:
   1: "standard: comment, message-string and README edits in ten files with a parsed-YAML equality check"
