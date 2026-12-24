@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 4053
 spec: spec/2026-12-23-4053-apiserver-egress-sync.md
 tiers:
@@ -295,3 +295,15 @@ the old address is back, and jobs are blocked. Delete a leftover `sync-first` jo
   applies without it, but must not be merged without it.
 
 ## Review triage
+
+- agy-plan r1: 5 findings
+- agy-plan r1 F1 [blocker] The gate script has five copies in the Kyverno fixture that are not in files => fixed (a0a3f95a5d)
+- agy-plan r1 F2 [blocker] The new policy's selector and types are not written out; investigation pods could get API access => fixed (a0a3f95a5d)
+- agy-plan r1 F3 Outcome ids differ between intent, spec and plan => fixed (a0a3f95a5d)
+- agy-plan r1 F4 The first job could run before the ignore rule is live => fixed (a0a3f95a5d)
+- agy-plan r1 F5 Several settings of the job and the ignore rule are left open => fixed (a0a3f95a5d)
+- agy-plan r2: 4 findings
+- agy-plan r2 F1 [blocker] Nothing tests RespectIgnoreDifferences in a real sync before the second change => fixed (37b064f36c)
+- agy-plan r2 F2 [blocker] Merged before PR 479, the first change would open the agent node to task pods => fixed (37b064f36c)
+- agy-plan r2 F3 The first job is not waited for and not deleted => fixed (37b064f36c)
+- agy-plan r2 F4 The rollback of both changes does not wait for the first revert => fixed (37b064f36c)
