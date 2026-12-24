@@ -24,8 +24,8 @@
 # `request.dryRun`. This rule denies any NON-dryRun create by that one
 # ServiceAccount; `create --dry-run=server` carries dryRun=All and passes.
 #
-# ENFORCE, DELIBERATELY. Unlike the signature policies here, which are Audit
-# (Factory#522), this rule sets `validate.failureAction: Enforce`. An Audit rule
+# ENFORCE, DELIBERATELY. Like the signature policies here (Factory#522), this
+# rule sets `validate.failureAction: Enforce`. An Audit rule
 # reports and constrains nothing, which would leave the escalation wide open
 # while looking fixed. The exception is narrow: the preconditions gate on ONE
 # exact username, so no other identity can ever be denied by it, and

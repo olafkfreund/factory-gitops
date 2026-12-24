@@ -13,7 +13,7 @@
 # tfactory-runner-portal-ui -- are provably UNVERIFIABLE at admission right now
 # (private GHCR packages, Kyverno reads ghcr.io anonymously; Factory#563).
 # Green means ABSENT, not COVERED, and Factory#522's stated criterion for
-# flipping the policy to Enforce is "Audit is quiet, therefore it is safe".
+# flipping the policy to Enforce was "Audit is quiet, therefore it is safe".
 # For these eleven images that inference is invalid. This CronJob is what makes
 # it checkable.
 #
@@ -120,15 +120,17 @@
 # and inside the very thing built to catch it.
 #
 # `require-first-party-signature-coverage` (apps/kyverno-policies) closes that
-# class for long-running workloads via a standing PolicyReport row. It CANNOT
-# close it for ephemeral Job Pods, because it is a `validate` rule and those
-# emit no admission warning at Audit -- measured on kyverno v1.18.2:
+# class for long-running workloads via a standing PolicyReport row. HISTORICAL,
+# from here to "neither channel": while that policy was Audit it could not close
+# it for ephemeral Job Pods, because it is a `validate` rule and those emitted no
+# admission warning at Audit -- measured on kyverno v1.18.2:
 #
 #   rule type       admission Warning     standing PolicyReport result
 #   verifyImages    yes                   yes
 #   validate+deny   NO                    yes
 #
-# So for a first-party image used only by Jobs, neither channel says anything.
+# So for a first-party image used only by Jobs, neither channel said anything.
+# The policy is Enforce now (Factory#3664): a Pod it matches and fails is denied.
 #
 # THE ANSWER IS ALREADY IN THE RESPONSE WE ALREADY READ. Kyverno mutates the
 # admitted object with `kyverno.io/verify-images`, a map of every image a

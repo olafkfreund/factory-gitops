@@ -8,9 +8,9 @@
 # Footprint (v1.18.2): admission-controller + background-controller +
 # cleanup-controller + reports-controller Deployments in the `kyverno`
 # namespace, plus 22 Kyverno CRDs (ClusterPolicy, Policy, PolicyReport, ...)
-# and 9 webhook configurations. Our policy pins failurePolicy: Ignore and
-# validationFailureAction: Audit (see the ClusterPolicy), so a Kyverno outage
-# can never block Pod admission fleet-wide.
+# and 9 webhook configurations. The signature and coverage policies are Enforce
+# with failurePolicy: Ignore, so a Kyverno outage does not block Pod admission
+# through them. gate-task-pods-on-network-policy is the one (scoped) Fail policy.
 #
 # Was v1.12.6 until 2026-07-26. That release shipped four cleanup CronJobs
 # running `bitnami/kubectl:1.28.5`, which stopped resolving when Bitnami

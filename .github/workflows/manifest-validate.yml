@@ -586,13 +586,11 @@ jobs:
           # this step, a change that passed every gate in this repo: kustomize
           # builds it, kubeconform calls it schema-valid, and Kyverno ADMITS it.
           #
-          # That last one is the part worth being blunt about. The fleet's Kyverno
-          # policy is `Audit` for everything except the single scoped Enforce rule
-          # landed in Factory#570. An Audit policy writes a PolicyReport and lets
-          # the pod through -- it CONSTRAINS NOTHING. Factory#522 is the issue that
-          # would change that. Until it does, this step is the only enforcement
-          # that exists for pod hardening in this repo, and it is CI-side, so it
-          # binds what this repo declares, not what is running in the cluster.
+          # That last one is the part worth being blunt about. No policy in
+          # apps/kyverno-policies checks securityContext, so none of them rejects
+          # such a pod: the signature policy that Factory#522 made Enforce checks
+          # images, not hardening. This step is CI-side, so it binds what this
+          # repo declares, not what is running in the cluster.
           #
           # It is a RATCHET, not a blanket policy, and deliberately so: a blanket
           # "every workload must be hardened" check is red today (fides-db,
@@ -823,8 +821,8 @@ jobs:
                           continue
                       print("::error::REGRESSION: " + name + "/" + cname + " no longer sets "
                             + control + ". This workload was hardened deliberately "
-                            "(Factory#503/#521) and the control has been removed. Kyverno is "
-                            "in Audit mode (Factory#522) and will ADMIT this pod, so nothing "
+                            "(Factory#503/#521) and the control has been removed. No Kyverno "
+                            "policy checks securityContext, so the pod is admitted and nothing "
                             "downstream will catch it.")
                       bad = 1
 

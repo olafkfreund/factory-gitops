@@ -19,7 +19,7 @@
 # (`^https://github\.com/olafkfreund/<Repo>/`). That is scoped to owner and
 # repo, but it accepts ANY workflow in that repo on ANY ref -- including
 # `some-other.yml@refs/heads/main`, `deploy.yml@refs/heads/attacker-branch`
-# and `deploy.yml@refs/pull/99/merge`. While this policy is in Audit that is
+# and `deploy.yml@refs/pull/99/merge`. While this policy was in Audit that was
 # academic; at Enforce the identity IS the security boundary, and a workflow
 # added on a branch with `id-token: write` could mint an accepted signature.
 # The pattern is now pinned to the exact publishing workflows on refs/heads/main.
@@ -50,9 +50,8 @@
 # THE REPORT DOES NOT DISTINGUISH THE TWO CASES. Kyverno writes the same
 # `fail: unverified image` result whether the image carries no valid signature
 # or whether Kyverno could not reach Sigstore/GHCR at all. Before acting on a
-# fail -- and especially before Factory#522 flips this to Enforce -- read the
-# admission-controller log for that image and confirm the reason is a signature
-# verdict, not a transport error:
+# fail, read the admission-controller log for that image and confirm the reason
+# is a signature verdict, not a transport error:
 #
 #   kubectl -n kyverno logs deploy/kyverno-admission-controller \
 #     | grep 'failed to verify image'
@@ -184,16 +183,14 @@ metadata:
       never denied. Signer identity is pinned to the exact publishing workflow
       on refs/heads/main.
 spec:
-  # AUDIT/WARN ONLY — report to PolicyReports, do NOT deny.
-  #
-  # ENFORCE since Factory#522. Both preconditions were met before the flip:
+  # ENFORCE since Factory#522: a violating Pod is denied. Both preconditions were met before the flip:
   # a real admission deny was observed with the shipped attestors (not a test
   # verdict), and the board reached 0 fail with every gated running image
   # verified SIGNED against the registry anonymously -- not read off a report.
   #
   # WHAT THIS NOW BLOCKS: creation of any pod/deployment/replicaset/statefulset/
-  # daemonset/job/cronjob, in every namespace except kube-system and kyverno,
-  # whose image matches a glob below and has no readable cosign signature from
+  # daemonset/job/cronjob, in the namespaces each rule names (factory, gateway,
+  # fides, fides-reporter), whose image matches a glob below and has no readable cosign signature from
   # the declared identity. Third-party images match no glob and are unaffected.
   #
   # HOW TO BACK OUT: ./PANIC.sh 1 -- returns the gate to Audit and suspends
@@ -210,8 +207,8 @@ spec:
   #     explicit instruction.
   #   - Narrowing a glob is silence, not a red (factory-gitops#181).
   validationFailureAction: Enforce
-  # If Kyverno itself is down / registry is unreachable, admit rather than
-  # block. Signature verification is a report signal here, not a gate.
+  # If Kyverno is down or the webhook times out, admit rather than block. A
+  # webhook that answers but cannot verify (GHCR/Sigstore error) still denies.
   failurePolicy: Ignore
   webhookTimeoutSeconds: 30
   # Factory#444. Re-evaluate matched resources on the reports controller's
@@ -247,7 +244,7 @@ spec:
         - imageReferences:
             - "ghcr.io/olafkfreund/aifactory:*"
             - "ghcr.io/olafkfreund/aifactory@*"
-          # Audit phase: verify the signature only. Do not require digest
+          # Verify the signature only. Do not require digest
           # pinning and do not mutate the tag to a digest.
           verifyDigest: false
           mutateDigest: false
@@ -574,7 +571,7 @@ spec:
     # ORDER MATTERS AND WAS FOLLOWED: signing landed first, was confirmed
     # against the live registry with the anchored identity below, and only then
     # was this rule written. A rule in front of an unsigned image produces
-    # nothing but Audit noise.
+    # nothing but denied Pods.
     #
     # TWO THINGS HERE DIFFER FROM EVERY OTHER RULE IN THIS FILE.
     #
