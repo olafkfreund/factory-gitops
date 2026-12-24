@@ -1,0 +1,188 @@
+# The API server's own address in the sandbox egress rule (Factory#4053).
+#
+# Docker hands out node addresses in start order, so a restart can move the API
+# server. kube-router matches after address translation, so task pods need the
+# real address, and a hand-written one went stale three times.
+#
+# Policies add up. This one holds only that address, on 6443. Git ships an
+# unroutable placeholder (fail closed); the CronJob below writes the live value
+# from the `kubernetes` EndpointSlice, and ../application.yaml tells Argo CD to
+# leave spec.egress alone.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: factory-sandbox-jobs-apiserver
+  namespace: factory
+  labels:
+    app.kubernetes.io/part-of: factory
+spec:
+  podSelector:
+    matchLabels:
+      factory.io/kind: task
+    matchExpressions:
+      - { key: factory.io/run-kind, operator: DoesNotExist }
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.1/32
+      ports:
+        - protocol: TCP
+          port: 6443
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: netpol-apiserver-sync
+  namespace: factory
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: netpol-apiserver-sync
+  namespace: factory
+rules:
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    resourceNames: ["factory-sandbox-jobs-apiserver"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: netpol-apiserver-sync
+  namespace: factory
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: netpol-apiserver-sync }
+subjects:
+  - { kind: ServiceAccount, name: netpol-apiserver-sync, namespace: factory }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: netpol-apiserver-sync
+  namespace: default
+rules:
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    resourceNames: ["kubernetes"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: netpol-apiserver-sync
+  namespace: default
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: netpol-apiserver-sync }
+subjects:
+  - { kind: ServiceAccount, name: netpol-apiserver-sync, namespace: factory }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netpol-apiserver-sync-script
+  namespace: factory
+  labels: { app: netpol-apiserver-sync }
+data:
+  sync.py: |
+    """Write the API server's current address into one NetworkPolicy."""
+
+    import ipaddress
+    import json
+    import os
+    import ssl
+    import urllib.request
+
+    SLICE = "/apis/discovery.k8s.io/v1/namespaces/default/endpointslices/kubernetes"
+    POLICY = ("/apis/networking.k8s.io/v1/namespaces/factory/networkpolicies/"
+              "factory-sandbox-jobs-apiserver")
+    SA = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+
+    def rule(endpoints):
+        """One server, a private IPv4 address, port 6443; anything else is refused."""
+        addresses = [a for e in endpoints.get("endpoints") or [] for a in e["addresses"]]
+        ports = [p.get("port") for p in endpoints.get("ports") or []]
+        if len(addresses) != 1 or ports != [6443]:
+            raise ValueError(f"unexpected API endpoint: {addresses} ports {ports}")
+        ip = ipaddress.IPv4Address(addresses[0])
+        if ip not in ipaddress.ip_network("172.16.0.0/12"):
+            raise ValueError(f"API endpoint {ip} is not on the Docker bridge range")
+        return [{"to": [{"ipBlock": {"cidr": f"{ip}/32"}}],
+                 "ports": [{"protocol": "TCP", "port": 6443}]}]
+
+
+    def sync(call):
+        want = rule(call(SLICE))
+        have = call(POLICY)["spec"].get("egress")
+        if have == want:
+            print("unchanged", want[0]["to"][0]["ipBlock"]["cidr"])
+            return
+        call(POLICY, {"spec": {"egress": want}})
+        print("changed", json.dumps(have), "->", json.dumps(want))
+
+
+    def api(path, patch=None):
+        with open(f"{SA}/token") as f:
+            headers = {"Authorization": f"Bearer {f.read().strip()}"}
+        data = None
+        if patch is not None:
+            data = json.dumps(patch).encode()
+            headers["Content-Type"] = "application/merge-patch+json"
+        request = urllib.request.Request(
+            "https://kubernetes.default.svc" + path, data=data, headers=headers,
+            method="GET" if patch is None else "PATCH")
+        context = ssl.create_default_context(cafile=f"{SA}/ca.crt")
+        with urllib.request.urlopen(request, context=context, timeout=15) as response:
+            return json.load(response)
+
+
+    if __name__ == "__main__":
+        sync(api)
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: netpol-apiserver-sync
+  namespace: factory
+  labels: { app: netpol-apiserver-sync }
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  # Also keeps the CronJob alive after the cluster was off: without it, more
+  # than 100 missed runs stop the schedule for good.
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 100
+      template:
+        metadata:
+          labels: { app: netpol-apiserver-sync }
+        spec:
+          restartPolicy: Never
+          serviceAccountName: netpol-apiserver-sync
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: sync
+              image: python:3.12-slim@sha256:646fb0bca3dd3ea1bcc6feb72c17ed16eed6e10cffc732fcc1478bd3e7f02d7b
+              command: ["python3", "/script/sync.py"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 96Mi }
+              volumeMounts:
+                - { name: script, mountPath: /script, readOnly: true }
+          volumes:
+            - name: script
+              configMap: { name: netpol-apiserver-sync-script }

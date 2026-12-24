@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
 - namespace.yaml
 - networkpolicy-sandbox-jobs.yaml
+- apiserver-egress.yaml
