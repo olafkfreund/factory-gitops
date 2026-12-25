@@ -138,6 +138,7 @@ spec:
               set -e
               for f in cfactory-read-key cfactory-write-key; do cp /keys-src/$f /run/rfactory/keys/$f; chmod 600 /run/rfactory/keys/$f; done
               for f in /keys-src/agent-*; do [ -e "$f" ] || continue; cp "$f" /run/rfactory/keys/; chmod 600 "/run/rfactory/keys/${f##*/}"; done
+              for f in /keys-src/atlassian-*; do [ -e "$f" ] || continue; cp "$f" /run/rfactory/keys/; chmod 600 "/run/rfactory/keys/${f##*/}"; done
               if [ -f /notes-pub-src/cfactory-notes-publication-key ]; then
                 cp /notes-pub-src/cfactory-notes-publication-key /run/rfactory/keys/cfactory-notes-publication-key
                 chmod 600 /run/rfactory/keys/cfactory-notes-publication-key
@@ -212,6 +213,8 @@ spec:
             - { name: RFACTORY_NOTES, value: "on" }   # RFactory #58; the scope Secret must agree (bootstrap-secrets.sh)
             - { name: RFACTORY_NOTES_PUBLICATION, value: "on" } # Activate after the private destination preflight (#448).
             - { name: RFACTORY_AGREED_ITEMS, value: "on" }   # RFactory #58; the scope Secret must agree (agreed_items_enabled)
+            - { name: RFACTORY_ELEVATED_BUILDS, value: "on" } # RFactory #22/#51: only for the live checks of 2026-12-25; the scope Secret must agree
+            - { name: RFACTORY_AGENTS, value: "on" }   # RFactory #27/#154: only for the live checks of 2026-12-25; the scope Secret must agree
             - { name: RFACTORY_CLI_APPROVALS, value: "1" }   # RFactory #26/#107: signed-in CLI decisions; needs --skip-jwt-bearer-tokens on the proxy
             - { name: RFACTORY_DESKTOP, value: "1" }
             - { name: RFACTORY_CALLS, value: "1" }
@@ -422,9 +425,6 @@ spec:
           secret:
             secretName: rfactory-keys
             defaultMode: 0440
-            items:
-              - { key: cfactory-read-key, path: cfactory-read-key }
-              - { key: cfactory-write-key, path: cfactory-write-key }
         - name: rfactory-notes-publication
           secret:
             secretName: rfactory-notes-publication
