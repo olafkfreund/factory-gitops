@@ -102,7 +102,7 @@ jobs:
         # check that CANNOT run, and that must fail rather than report success.
         # Downloaded to /tmp and never made executable -- this file is DIFFED,
         # never run. Nothing fetched over the network executes in this repo.
-        run: curl -fsSL "${CANONICAL_URL}" -o /tmp/hub-canonical.py
+        run: curl -fsSL --retry 5 --retry-delay 5 "${CANONICAL_URL}" -o /tmp/hub-canonical.py
 
       - name: Diff the vendored copy byte-for-byte
         run: |

@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           sha=$(tr -d '[:space:]' < apps/model-gateway/hub-catalog.sha)
           [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "hub-catalog.sha must be 40 lowercase hex" >&2; exit 1; }
-          curl -fsSL "https://raw.githubusercontent.com/olafkfreund/Factory/${sha}/apis/model-catalog.json" -o /tmp/model-catalog.json
+          curl -fsSL --retry 5 --retry-delay 5 "https://raw.githubusercontent.com/olafkfreund/Factory/${sha}/apis/model-catalog.json" -o /tmp/model-catalog.json
           test -s /tmp/model-catalog.json
       - name: Committed ConfigMap equals a fresh render
         run: python3 scripts/gen-model-routes.py --catalog /tmp/model-catalog.json --check
