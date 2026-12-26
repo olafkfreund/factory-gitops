@@ -187,7 +187,11 @@ spec:
         - protocol: TCP
           port: 11434
 
-    # 4. The Kubernetes API server. The TFactory verify-orchestration Job
+    # 4. The Kubernetes API server. If `netpol-gate` fails on this leg, look
+    #    first at the policy `factory-sandbox-jobs-apiserver`
+    #    (apiserver-egress.yaml, Factory#4053): a CronJob writes the server
+    #    node's current address there.
+    #    The TFactory verify-orchestration Job
     #    dispatches nested per-lane Jobs, and the deploy lane runs
     #    `kubectl apply --dry-run=server`, both via the API.
     #    Both the ClusterIP and the real backend address are listed on purpose:
