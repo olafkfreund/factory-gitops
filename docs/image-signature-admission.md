@@ -730,7 +730,8 @@ copying one of them for a new SkillAi image would silently reject its signature.
 
 ## Reading the audit results
 
-After merge and sync, check what would have been denied:
+A denied CREATE leaves no PolicyReport row. The reports show what the background
+scan finds on Pods that already exist:
 
 ```bash
 # Violations across the factory namespace
@@ -792,7 +793,8 @@ that produced the Factory#430 ambiguity.
 
 To replay verification for a specific image without deploying anything, submit
 a throwaway Pod through admission with a server-side dry run. Kyverno evaluates
-it and returns the reason as a warning; nothing is persisted:
+it; at `Enforce` a failing image is denied with the reason in the error. Nothing
+is persisted:
 
 ```bash
 kubectl apply --dry-run=server -f - <<'EOF'
@@ -810,10 +812,12 @@ EOF
 
 A clean `pod/sig-probe created (server dry run)` with no warning is a pass.
 
-An all-`pass` report for aifactory/pfactory/tfactory/cfactory Pods is the green
-light for the next phase.
+Historical: an all-`pass` report for aifactory/pfactory/tfactory/cfactory Pods
+was the green light for the `Enforce` flip.
 
 ## Observing a deny (Factory#522)
+
+Historical: this was run on 2026-08-05, while the policy was still `Audit`.
 
 Factory#522 requires the policy be *seen denying* before it is trusted to deny:
 "Audit -> Enforce should not be a one-line change taken on trust." A policy that
@@ -1408,7 +1412,8 @@ Do NOT skip a phase. Each is a separate, small PR.
 
 Everything above was measured while two runner packages were private and a
 registry credential was in play. Both facts have changed, so the evidence was
-re-taken rather than inherited. Recommendation first: **do not flip yet**, for
+re-taken rather than inherited. (Historical: the policies have since flipped to
+`Enforce`.) Recommendation first, as of that date: **do not flip yet**, for
 one concrete reason, which is row 4 and is fixable in a day.
 
 ### The board is not green, and that is the finding
@@ -1637,6 +1642,8 @@ controller first.
 
 ### Recommendation
 
+Historical (2026-08-07): the flip has since happened.
+
 **Flip to Enforce once row 4 is cleared, and not before.** Concretely:
 
 1. Roll `skillai-app` onto a signed image and let the two unsigned ReplicaSets
@@ -1733,18 +1740,19 @@ live webhook routes `pods/ephemeralcontainers` to these rules. Nothing here is
 done by an agent: it creates an ephemeral container on a running Pod.
 
 ```bash
-kubectl get validatingwebhookconfiguration -o json \
+kubectl --context k3d-factory get validatingwebhookconfiguration -o json \
   | jq -r '.items[] | select(.metadata.name|test("kyverno")) | .webhooks[].rules[].resources[]' \
   | grep -c 'pods/ephemeralcontainers'          # expect >= 1
-POD=$(kubectl -n factory get pod -o name | head -1)
-kubectl -n factory debug "$POD" --image=ghcr.io/olafkfreund/not-a-rule:1 -- true
+POD=$(kubectl --context k3d-factory -n factory get pod \
+  --field-selector=status.phase=Running -o name | head -1)
+kubectl --context k3d-factory -n factory debug "$POD" --image=ghcr.io/olafkfreund/not-a-rule:1 -- true
 ```
 
 Expected: the second command is **denied** with
 `require-first-party-signature-coverage` /
 `first-party-image-must-be-covered-by-a-signature-rule` in the message, and
-`kubectl -n factory get "$POD" -o jsonpath='{.spec.ephemeralContainers}'` stays
-empty. Repeat with `-n gateway` and `-n fides` (rules `...-in-gateway`,
+`kubectl --context k3d-factory -n factory get "$POD" -o jsonpath='{.spec.ephemeralContainers}'`
+stays empty. Repeat with `-n gateway` and `-n fides` (rules `...-in-gateway`,
 `...-in-fides`). The image need not exist: the rule reads only the Pod spec. If
 any of the three is admitted, remove the ephemeral container by deleting the Pod
 and reopen Factory#3701 item 2. The Pod is only changed if the request is
@@ -1758,7 +1766,7 @@ admitted.
   Kubernetes system namespaces are excluded.
 - `verifyDigest: false` / `mutateDigest: false`: we verify
   the signature but do not yet require digest-pinned references or rewrite tags
-  to digests. Digest pinning is a separate hardening step that can ride along
-  with the Enforce move if desired.
+  to digests. Digest pinning is a separate hardening step that these policies
+  do not do.
 - Kyverno version is pinned; bump it deliberately in
   `apps/kyverno/manifests/kustomization.yaml`, never track `latest`.

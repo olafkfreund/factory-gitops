@@ -103,6 +103,9 @@
 # THIS RULE EMITS NO ADMISSION WARNING, AND WHAT COVERS THAT -- Factory#574
 # ---------------------------------------------------------------------------
 #
+# HISTORICAL (this paragraph and the next): measured at Audit. At Enforce the Pod
+# is denied.
+#
 # Measured on kyverno v1.18.2: at `validationFailureAction: Audit`, a
 # `verifyImages` rule returns BOTH a `Warning` header and a standing report
 # result, but a `validate` rule returns ONLY the standing report result. So a

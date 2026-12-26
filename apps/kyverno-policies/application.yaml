@@ -6,8 +6,8 @@
 # Application has installed them, ArgoCD will report ComparisonError here and
 # auto-retry — that resolves itself once Kyverno is up.
 #
-# AUDIT MODE ONLY. See apps/kyverno-policies/manifests/ and
-# docs/image-signature-admission.md.
+# The signature and coverage policies ENFORCE. See apps/kyverno-policies/manifests/
+# and docs/image-signature-admission.md.
 #
 # App-of-apps auto-discovers this file (apps/**/application.yaml).
 apiVersion: argoproj.io/v1alpha1

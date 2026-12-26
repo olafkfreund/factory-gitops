@@ -4,9 +4,8 @@
 # workflows sign images keyless (cosign + GitHub OIDC) but nothing verified
 # them. This installs the engine; the policy lives in apps/kyverno-policies/.
 #
-# The policy is AUDIT-ONLY (validationFailureAction: Audit) — it reports
-# violations to PolicyReports, it does NOT deny Pods. See
-# docs/image-signature-admission.md for the phased path to Enforce.
+# The signature policy (Factory#522) and the coverage policy (Factory#3664) are
+# Enforce: a violating Pod is denied. See docs/image-signature-admission.md.
 #
 # App-of-apps auto-discovers this file (apps/**/application.yaml).
 apiVersion: argoproj.io/v1alpha1

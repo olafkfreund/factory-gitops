@@ -137,10 +137,11 @@ evidence:
   factory-gitops#181.
 - A **stale pin**, as above: `pass` on a tag nobody runs any more.
 
-### The #522 gate has a third term now
+### The #522 gate had a third term
 
-Factory#562 defined the Enforce criterion as `status=pass AND canary_ok=true`
-on a recent `image_signature_probe` record. There are two canaries, so it is:
+Historical: the flip to `Enforce` has happened. Factory#562 defined its criterion
+as `status=pass AND canary_ok=true` on a recent `image_signature_probe` record.
+With two canaries, a healthy record is:
 
 ```sql
 status = 'pass' AND canary.ok AND coverage_canary.ok
