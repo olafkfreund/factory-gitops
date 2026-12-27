@@ -138,6 +138,7 @@ spec:
               set -e
               for f in cfactory-read-key cfactory-write-key; do cp /keys-src/$f /run/rfactory/keys/$f; chmod 600 /run/rfactory/keys/$f; done
               for f in /keys-src/agent-*; do [ -e "$f" ] || continue; cp "$f" /run/rfactory/keys/; chmod 600 "/run/rfactory/keys/${f##*/}"; done
+              if [ -f /keys-src/github-read ]; then cp /keys-src/github-read /run/rfactory/keys/; chmod 600 /run/rfactory/keys/github-read; fi
               for f in /keys-src/atlassian-*; do [ -e "$f" ] || continue; cp "$f" /run/rfactory/keys/; chmod 600 "/run/rfactory/keys/${f##*/}"; done
               if [ -f /notes-pub-src/cfactory-notes-publication-key ]; then
                 cp /notes-pub-src/cfactory-notes-publication-key /run/rfactory/keys/cfactory-notes-publication-key
