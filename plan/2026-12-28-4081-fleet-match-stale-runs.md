@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 4081
 tiers:
   1: "standard - local new logic with a regression check in the built-in self-test"
