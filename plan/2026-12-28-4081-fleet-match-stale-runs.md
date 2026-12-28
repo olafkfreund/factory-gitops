@@ -67,8 +67,13 @@ None yet.
 
 ## Evidence
 
-None yet.
+- 1 red: `python3 match.py selftest` without the rule → AssertionError, both false problems of #4080
+- 1: `python3 match.py selftest` → exit 0, selftest OK
+- O1: `python3 match.py selftest` → case `seen` passes
+- O2: `python3 match.py selftest` → cases `lag` and `unready` pass
 
 ## Review triage
 
-None yet.
+- agy-plan r1: 2 findings
+- agy-plan r1 F1 No test for a failed run of HEAD in the list => fixed (apps/fleet-match/manifests/manifests.yaml)
+- agy-plan r1 F2 The lag test did not say which Deployment is reported => fixed (apps/fleet-match/manifests/manifests.yaml)
