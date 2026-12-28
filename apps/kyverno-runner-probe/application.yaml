@@ -12,8 +12,8 @@
 # from silence: every six hours it pushes all eleven images plus a known-red
 # canary through the real admission path with dryRun=All and records the
 # per-image verdict, distinguishing a signature failure from a registry-auth or
-# transport failure. Factory#522 must read THIS, not the at-rest board, before
-# flipping validationFailureAction to Enforce.
+# transport failure. Factory#522's flip to Enforce was to be judged from THIS,
+# not from the at-rest board.
 #
 # Deliberately NOT under apps/kyverno-policies: nothing here is a policy, and
 # the probe must be able to change without touching the ClusterPolicy whose
