@@ -6,9 +6,9 @@ resources:
 images:
 - name: ghcr.io/olafkfreund/rfactory-web
   newName: ghcr.io/olafkfreund/rfactory-web
-  newTag: sha-00dc9a2
-  digest: sha256:d2743f47413bd4f58e1d8b08aa95203b51eff6992706d30810dd8719c9170de9
+  newTag: sha-28d92fb
+  digest: sha256:4b86b4243715e759d2e0e3930e756987cc8914126592ba7e69e4e88ce369dfe1
 - name: ghcr.io/olafkfreund/rfactory-stt
   newName: ghcr.io/olafkfreund/rfactory-stt
-  newTag: sha-00dc9a2
+  newTag: sha-28d92fb
   digest: sha256:a7adf8f9387408235271bdee58d79e663d1271921ac0bde916f9c553717e2a4a
