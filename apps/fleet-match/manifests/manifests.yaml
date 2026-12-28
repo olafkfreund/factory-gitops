@@ -372,6 +372,11 @@ data:
         exp_run = latest_success(runs) if runs is not None else None
         expected = exp_run["sha"] if exp_run else None
         exp_age = exp_run["age"] if exp_run else None
+        # GitHub's run list sometimes lacks the newest run (Factory#4081). An image
+        # of HEAD in a Deployment proves HEAD was built, so hold all to HEAD.
+        if (exp_run and head and all(r["sha"] != head for r in runs)
+                and any(carries(d["spec_sha"] or "", head) for d in deps)):
+            expected, exp_age = head, head_age
 
         if runs is None:
             problems.append(
@@ -1241,6 +1246,23 @@ data:
             return {"sha": sha, "status": status, "conclusion": conclusion, "age": age}
 
         ok_runs = [run(HEAD, age=300)]
+
+        # ---- the run list lacks HEAD's run, but HEAD is what runs (Factory#4081)
+        stale = [run("92cf5abe" + "0" * 32, age=400000)]
+        seen = assess(T, HEAD, 390000, stale, [dep()], "relevant", now, 900, 3600)
+        assert seen["status"] == "ok" and seen["codes"] == [], seen
+        lag = assess(T, HEAD, 390000, stale,
+                     [dep(), dep("second", "sha-92cf5ab", ("sha-92cf5ab",))],
+                     "relevant", now, 900, 3600)
+        assert lag["codes"] == ["spec_behind"], lag
+        assert "`second`" in lag["problems"][0], lag
+        # A failed run for HEAD in the list keeps its meaning.
+        broke = assess(T, HEAD, 390000, [run(HEAD, conclusion="failure"), *stale],
+                       [dep()], "relevant", now, 900, 3600)
+        assert "build_failed" in broke["codes"], broke
+        unready = assess(T, HEAD, 390000, stale, [dep(running=("sha-92cf5ab",))],
+                         "relevant", now, 900, 3600)
+        assert unready["codes"] == ["rollout_behind"], unready
 
         # ---- the steady state: everything matches, nothing is said ---------
         good = assess(T, HEAD, 600, ok_runs, [dep()], None, now, 900, 3600)
