@@ -106,7 +106,26 @@ minutes). Triage a failure:
 | `netpol-gate` init container failed | same check, same cause |
 | Pod Pending until the deadline | node NotReady, or a node was renamed: update the names in `apps/netpol-node-probe` |
 | No pod at all, Job failed | Kyverno admission is down (webhook fails closed): check Kyverno first |
-| "UNKNOWN, neither reachable" | egress rule 4 of `factory-sandbox-jobs-egress` no longer matches the API server address: `kubectl get endpoints kubernetes -n default` |
+| "UNKNOWN, neither reachable" | `factory-sandbox-jobs-apiserver` holds an old API server address: see "The API server address" below |
 
 The probe checks egress for fresh task pods only; it does not prove ingress
 default-deny. The rule-count check above is the broader proof.
+
+## The API server address
+
+Task pods reach the API server at the server node's own address, which can
+change at a restart. The CronJob `netpol-apiserver-sync` writes the current one
+into the NetworkPolicy `factory-sandbox-jobs-apiserver` every two minutes
+(Factory#4053), so nothing needs editing. To check, and to run it at once:
+
+```bash
+kubectl get endpointslice kubernetes -n default
+kubectl get netpol factory-sandbox-jobs-apiserver -n factory -o jsonpath='{.spec.egress}'
+kubectl get jobs -n factory | grep netpol-apiserver-sync
+kubectl create job -n factory --from=cronjob/netpol-apiserver-sync sync-now
+```
+
+A policy address that differs from the EndpointSlice means the job has not
+succeeded since the address moved: the old address stays allowed on 6443 until a
+run succeeds, and `netpol-gate` can refuse task pods. `192.0.2.1` means the job
+has not succeeded since the policy was created. In both cases read the job log.

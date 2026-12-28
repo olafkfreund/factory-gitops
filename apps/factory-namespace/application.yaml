@@ -26,3 +26,15 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+  # Factory#4053. The CronJob in manifests/apiserver-egress.yaml writes the
+  # current API server address here. Git only holds an unroutable placeholder,
+  # so selfHeal and later syncs must leave this one field alone.
+  ignoreDifferences:
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+      name: factory-sandbox-jobs-apiserver
+      namespace: factory
+      jsonPointers:
+        - /spec/egress

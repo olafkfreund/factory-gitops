@@ -49,7 +49,7 @@ data:
     if allowed; then
       echo "FAIL $NODE: kube-api reachable and kubelet $HOST_IP:10250 ALSO reachable, so NO NetworkPolicy is in force for task pods on this node. Likely kube-router holds a stale node IP after a restart: see docs/runbooks/k3d-restart.md" >&2
     elif denied; then
-      echo "FAIL $NODE: UNKNOWN, neither kube-api nor kubelet is reachable. Either policy is enforced and egress rule 4 of factory-sandbox-jobs-egress no longer matches, or this pod has no network." >&2
+      echo "FAIL $NODE: UNKNOWN, neither kube-api nor kubelet is reachable. Either policy is enforced and factory-sandbox-jobs-apiserver holds an old API server address (see the netpol-apiserver-sync CronJob), or this pod has no network." >&2
     else
       echo "FAIL $NODE: kubelet reachable and kube-api is NOT; fix API reachability first." >&2
     fi

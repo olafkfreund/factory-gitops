@@ -1,0 +1,31 @@
+# Factory#4053. The sandbox rule must follow the API server address and never
+# name another node. Extracts the script from the ConfigMap and runs it.
+name: netpol-apiserver-sync follows the API address
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: only the API server node is allowed
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Extract sync.py from the ConfigMap
+        run: |
+          python3 .github/scripts/extract_embedded_script.py \
+            apps/factory-namespace/manifests/apiserver-egress.yaml \
+            sync.py \
+            /tmp/netpol_apiserver_sync_extracted.py
+      - name: The rule follows the address
+        run: python3 .github/scripts/test_netpol_apiserver_sync.py
