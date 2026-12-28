@@ -69,6 +69,12 @@ def test_policy() -> None:
     assert "factory-sandbox-jobs-apiserver" in text
 
 
+def test_old_rule_has_no_node_address() -> None:
+    static = doc("networkpolicy-sandbox-jobs.yaml", "NetworkPolicy")
+    # Only the host gateway (Ollama) may be a hand-written address on the node subnet.
+    assert set(re.findall(r"172\.18\.\d+\.\d+", static)) == {"172.18.0.1"}
+
+
 def test_job() -> None:
     cron = doc("apiserver-egress.yaml", "CronJob")
     assert "factory.io/kind" not in cron, (

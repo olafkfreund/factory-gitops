@@ -187,30 +187,19 @@ spec:
         - protocol: TCP
           port: 11434
 
-    # 4. The Kubernetes API server. If `netpol-gate` fails on this leg, look
-    #    first at the policy `factory-sandbox-jobs-apiserver`
-    #    (apiserver-egress.yaml, Factory#4053): a CronJob writes the server
-    #    node's current address there.
-    #    The TFactory verify-orchestration Job
+    # 4. The Kubernetes API server. The TFactory verify-orchestration Job
     #    dispatches nested per-lane Jobs, and the deploy lane runs
     #    `kubectl apply --dry-run=server`, both via the API.
-    #    Both the ClusterIP and the real backend address are listed on purpose:
-    #    whether a CNI matches egress pre- or post-DNAT is implementation
-    #    detail, and exactly one of these two entries is dead weight depending
-    #    on the answer. Listing both is correct under either behaviour; listing
-    #    one and guessing wrong wedges every verify run.
+    #    Only the ClusterIP is written here. kube-router matches AFTER address
+    #    translation, so the rule that does the work is the server node's own
+    #    address on 6443. That address moves at a restart (Factory#871, #4035,
+    #    #4052), so it is not written by hand: the policy
+    #    `factory-sandbox-jobs-apiserver` in apiserver-egress.yaml holds it and
+    #    a CronJob keeps it current (Factory#4053). Do not add it back here: after
+    #    an address swap it would open the agent node or the load balancer.
     - to:
         - ipBlock:
             cidr: 10.43.0.1/32   # `kubernetes` Service ClusterIP (pre-DNAT)
-        # The server node's own address, post-DNAT. It MOVES: Docker hands out
-        # bridge addresses in start order, so any cluster restart can change it
-        # (Factory#871, Factory#4035). Getting it wrong wedges every verify run
-        # and the only symptom is the netpol-gate refusing to start. Allow the
-        # current address alone: the others on this subnet are the serverlb and
-        # agent node, which task pods must not reach.
-        # Re-derive with: kubectl get endpoints kubernetes -n default
-        - ipBlock:
-            cidr: 172.18.0.4/32  # k3d-factory-server-0 (p620)
       ports:
         - protocol: TCP
           port: 6443
