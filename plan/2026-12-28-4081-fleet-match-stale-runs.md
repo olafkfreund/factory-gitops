@@ -77,3 +77,4 @@ None yet.
 - agy-plan r1: 2 findings
 - agy-plan r1 F1 No test for a failed run of HEAD in the list => fixed (apps/fleet-match/manifests/manifests.yaml)
 - agy-plan r1 F2 The lag test did not say which Deployment is reported => fixed (apps/fleet-match/manifests/manifests.yaml)
+- agy-diff r1: 0 findings
