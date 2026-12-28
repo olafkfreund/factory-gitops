@@ -292,8 +292,10 @@ the old address is back, and jobs are blocked. Delete a leftover `sync-first` jo
 - 2: `pytest .github/scripts/test_extract_all_embedded.py; kubectl kustomize apps/factory-namespace/manifests` → 4 passed, builds
 - 2: docs/runbooks/k3d-restart.md
 - O3: `pytest .github/scripts/test_netpol_apiserver_sync.py` → 7 passed
-- Step 3 is not in this change. Tried on a copy: 8 passed; its new test fails
-  without the removal (1 failed, 7 passed).
+- 3 red: `pytest .github/scripts/test_netpol_apiserver_sync.py` with the address still in the old rule → 1 failed, 7 passed
+- 3: `pytest .github/scripts/test_netpol_apiserver_sync.py` → 8 passed
+- O2: `pytest .github/scripts/test_netpol_apiserver_sync.py` → 8 passed
+- O1: live after #480 (2026-12-28): the policy holds 172.18.0.4/32, the address of the server node; still there after 15 minutes and right after a real sync of `factory-namespace` (09:45:47 UTC, Succeeded); Argo CD's managed fields hold no `spec.egress`; the job's log says `unchanged`
 
 ## Review triage
 
