@@ -386,7 +386,7 @@ lost if the cluster is ever recreated.
 Two ArgoCD Applications, auto-discovered by `bootstrap/argocd-root-app.yaml`:
 
 1. `apps/kyverno/` — installs the **Kyverno** admission controller, rendered
-   from the pinned upstream release `v1.12.6` via a kustomize remote resource
+   from the pinned upstream release `v1.18.2` via a kustomize remote resource
    (the same pattern `bootstrap/kustomization.yaml` uses for argo-cd). No
    admission controller (Kyverno or sigstore policy-controller) existed in the
    cluster before this.
@@ -450,10 +450,10 @@ here is stopped by a literal `:`, and the bare `tfactory-runner-*` glob was
 confirmed against kyverno **v1.18.2** — the cluster's exact version — to match
 `ghcr.io/olafkfreund/tfactory-runner-<x>:<tag>`.
 
-**Two of the eleven are expected to report `fail`.** `tfactory-runner-nix` and
-`tfactory-runner-portal-ui` are private GHCR packages; the other nine are
-public. Kyverno reads ghcr.io anonymously, so it cannot retrieve a signature it
-cannot read. See [Blockers after this change](#blockers-after-this-change).
+**All eleven are public.** `tfactory-runner-nix` and `tfactory-runner-portal-ui`
+were private GHCR packages when this rule was added; they have been public since
+Factory#563. Kyverno reads ghcr.io anonymously. See
+[Blockers after this change](#blockers-after-this-change).
 
 ### Coverage: the rules only speak about images their globs name (Factory#564)
 
