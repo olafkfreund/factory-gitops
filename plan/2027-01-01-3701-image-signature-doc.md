@@ -60,8 +60,12 @@ None yet.
 
 ## Evidence
 
-- (filled during implementation)
+- 1: `grep -n 'v1.12.6\|expected to report' docs/image-signature-admission.md` → only the dated `v1.12.6 -> v1.18.2` record
+- O1: docs/image-signature-admission.md
+- O2: `curl` of the anonymous tag list of `tfactory-runner-nix` and `tfactory-runner-portal-ui` → 200 for both
 
 ## Review triage
 
 - (filled after review)
+
+- codex-diff r1: not obtained (two corrected sentences in a document; read by the manager)
