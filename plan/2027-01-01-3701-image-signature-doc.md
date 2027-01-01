@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3701
 tiers:
   1: "light — two passages of one document"
