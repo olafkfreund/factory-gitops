@@ -484,8 +484,8 @@ data:
                             reported (3600). Must stay above this CronJob's own
                             period or a kill can fall between two runs.
       JOB_STUCK_SECONDS     how long a bare Job may run before it is a warning
-                            (3600); 4x that and it is a critical (#603). A larger
-                            activeDeadlineSeconds of the Job counts instead.
+                            (3600); 4x that and it is a critical (#603). A Job with
+                            activeDeadlineSeconds: one hour before that, if later.
       ORPHAN_REAP_AFTER_SECONDS
                             how long a node must have been Ready before a pod
                             still `Unknown` on it is reaped (900) (#613)
@@ -1349,8 +1349,10 @@ data:
             running_for = (now - _parse_ts(started)).total_seconds() if started else 0.0
             done = st.get("completionTime")
             success_age = None if not done else (now - _parse_ts(done)).total_seconds()
-            limit = max(stuck_after,
-                        (j.get("spec") or {}).get("activeDeadlineSeconds") or 0)
+            # Kubernetes stops a Job at its own limit, and its TTL may delete it
+            # before the next look: so speak up an hour (two looks) before that.
+            limit = max(stuck_after, ((j.get("spec") or {})
+                                      .get("activeDeadlineSeconds") or 0) - 3600)
             wedged_after = limit * JOB_WEDGED_MULTIPLIER
 
             problems: list[tuple[str, str]] = []
@@ -3096,16 +3098,16 @@ data:
         assert notify_action(wedged, iss("warning", "2026-07-26T11:59:00Z"),
                              now, 24) == "escalate"
 
-        # A Job with a limit of its own is stopped there by Kubernetes and then
-        # reads `failed`, so before that it is only long (Factory#4118).
+        # A Job with a limit of its own is only long until an hour before it
+        # (Factory#4118).
         def own_limit(started):
             job = bare("build", started=started)
             job["spec"]["activeDeadlineSeconds"] = 21600
             return assess_bare_jobs([job], now)[0]["status"]
 
         assert own_limit("2026-07-26T10:43:00Z") == "ok"          # 77 minutes
-        assert own_limit("2026-07-26T06:00:00Z") == "ok"          # 21600s exactly
-        assert own_limit("2026-07-26T05:59:59Z") == "job_stuck"   # 21601s
+        assert own_limit("2026-07-26T07:00:00Z") == "ok"          # 18000s exactly
+        assert own_limit("2026-07-26T06:59:59Z") == "job_stuck"   # 18001s
 
         # 4. CronJob-OWNED JOBS ARE NOT SCORED HERE. Their hang already surfaces
         #    one layer up as their CronJob's last success ageing out, and a
