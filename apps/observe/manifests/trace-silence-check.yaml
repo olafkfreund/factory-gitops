@@ -97,11 +97,11 @@ data:
     now = int(time.time())
 
 
-    def query(sql, size=100):
+    def query(sql, size=100, minutes=LOOKBACK_MIN):
         body = json.dumps({
             "query": {
                 "sql": sql,
-                "start_time": (now - LOOKBACK_MIN * 60) * 1_000_000,
+                "start_time": (now - minutes * 60) * 1_000_000,
                 "end_time": now * 1_000_000,
                 "from": 0,
                 "size": size,
@@ -188,8 +188,12 @@ data:
 
     ids = ", ".join(f"'{t}'" for t in job_traces)
     spans_by_trace = {}
+    # A day back, not LOOKBACK_MIN: the control plane's span is from the dispatch,
+    # and a Job that runs for an hour still emits when that span has left the
+    # window. One row per service, so a long trace cannot push it out of `size`.
     for h in query(f"SELECT trace_id, service_name FROM {STREAM} "
-                   f"WHERE trace_id IN ({ids})", size=1000):
+                   f"WHERE trace_id IN ({ids}) GROUP BY trace_id, service_name",
+                   size=1000, minutes=max(LOOKBACK_MIN, 24 * 60)):
         spans_by_trace.setdefault(h["trace_id"], set()).add(h["service_name"])
 
     orphaned = [
