@@ -484,7 +484,8 @@ data:
                             reported (3600). Must stay above this CronJob's own
                             period or a kill can fall between two runs.
       JOB_STUCK_SECONDS     how long a bare Job may run before it is a warning
-                            (3600); 4x that and it is a critical (#603)
+                            (3600); 4x that and it is a critical (#603). A larger
+                            activeDeadlineSeconds of the Job counts instead.
       ORPHAN_REAP_AFTER_SECONDS
                             how long a node must have been Ready before a pod
                             still `Unknown` on it is reaped (900) (#613)
@@ -1348,7 +1349,9 @@ data:
             running_for = (now - _parse_ts(started)).total_seconds() if started else 0.0
             done = st.get("completionTime")
             success_age = None if not done else (now - _parse_ts(done)).total_seconds()
-            wedged_after = stuck_after * JOB_WEDGED_MULTIPLIER
+            limit = max(stuck_after,
+                        (j.get("spec") or {}).get("activeDeadlineSeconds") or 0)
+            wedged_after = limit * JOB_WEDGED_MULTIPLIER
 
             problems: list[tuple[str, str]] = []
             if state == "failed":
@@ -1365,16 +1368,16 @@ data:
                 problems.append((
                     "job_wedged",
                     f"HUNG: running for {_dur(running_for)} "
-                    f"(> {_dur(wedged_after)}, 4x the {_dur(stuck_after)} "
+                    f"(> {_dur(wedged_after)}, 4x the {_dur(limit)} "
                     "ceiling). A hang is the failure mode no exit code will ever "
                     "report -- the Job is neither succeeded nor failed, so every "
                     "check that reads a terminal condition sees nothing at all",
                 ))
-            elif state == "active" and running_for > stuck_after:
+            elif state == "active" and running_for > limit:
                 problems.append((
                     "job_stuck",
                     f"still running after {_dur(running_for)} "
-                    f"(> {_dur(stuck_after)} ceiling). It may yet finish -- a slow "
+                    f"(> {_dur(limit)} ceiling). It may yet finish -- a slow "
                     f"pull or a big restore -- which is why this is a warning; it "
                     f"escalates itself to critical at {_dur(wedged_after)}",
                 ))
@@ -1394,8 +1397,8 @@ data:
                 "surviving_jobs": 1,
                 "last_success_age_seconds": None if success_age is None else int(success_age),
                 "last_schedule_age_seconds": None,
-                "expected_period_seconds": stuck_after,
-                "tolerance_seconds": stuck_after,
+                "expected_period_seconds": limit,
+                "tolerance_seconds": limit,
                 "job_state": state,
                 "running_for_seconds": int(running_for),
                 "active_pods": st.get("active") or 0,
@@ -3092,6 +3095,17 @@ data:
         # It escalates ITSELF as the clock runs, with nothing to remember.
         assert notify_action(wedged, iss("warning", "2026-07-26T11:59:00Z"),
                              now, 24) == "escalate"
+
+        # A Job with a limit of its own is stopped there by Kubernetes and then
+        # reads `failed`, so before that it is only long (Factory#4118).
+        def own_limit(started):
+            job = bare("build", started=started)
+            job["spec"]["activeDeadlineSeconds"] = 21600
+            return assess_bare_jobs([job], now)[0]["status"]
+
+        assert own_limit("2026-07-26T10:43:00Z") == "ok"          # 77 minutes
+        assert own_limit("2026-07-26T06:00:00Z") == "ok"          # 21600s exactly
+        assert own_limit("2026-07-26T05:59:59Z") == "job_stuck"   # 21601s
 
         # 4. CronJob-OWNED JOBS ARE NOT SCORED HERE. Their hang already surfaces
         #    one layer up as their CronJob's last success ageing out, and a
