@@ -465,6 +465,10 @@ spec:
             # AIFactory#1737: the gate-image-prepull DaemonSet copies this value (kustomization.yaml replacements); renaming this var breaks the build on purpose.
             - { name: AIFACTORY_SANDBOX_IMAGE, value: "ghcr.io/olafkfreund/factory-runner-nix:sha-47900d1@sha256:e2e42c08f5fb8cc7b0d4e3a11efe9639f0b15f02668d80ae797d461b67746eb9" }
             - { name: AIFACTORY_SANDBOX_REPO_PVC, value: "aifactory-data" }
+            # Factory#4091: an app with a committed environment also gets a GitHub workflow that
+            # runs its tests on Linux and macOS. Needs AIFactory >= 3.34.0 and the GitHub App's
+            # "workflows: write" permission. Unset to roll back.
+            - { name: AIFACTORY_APP_CI, value: "1" }
             # AIFactory#2156: read-only investigations (plan step 12, live check). Needs
             # AIFactory >= 3.20.0 and the step-13 network pieces (factory-gitops#412).
             # Rollback: on -> drain -> every run pods_gone=true -> off.
